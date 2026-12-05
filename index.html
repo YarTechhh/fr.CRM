@@ -1,0 +1,1138 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#F3F6FC">
+  <meta name="description" content="fr. CRM — система решения ваших рутин. Личная CRM дизайнера: мультиворонки, финансы, задачи, аналитика, база клиентов и рассылки.">
+  <title>fr. CRM — система решения ваших рутин</title>
+
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231D35F5'/%3E%3Ctext x='32' y='42' font-family='Arial Black,Arial' font-size='28' font-weight='900' fill='white' text-anchor='middle'%3Efr.%3C/text%3E%3C/svg%3E">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Unbounded:wght@500;700;900&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+
+  <!-- ══════════════════════════════════════════════════════════════
+       SVG-СПРАЙТ · строгие иконки интерфейса (без эмодзи)
+       ══════════════════════════════════════════════════════════════ -->
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/></symbol>
+    <symbol id="i-wallet" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><circle cx="16.5" cy="14.5" r="1.1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-tasks" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="m8 12 3 3 5-6"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M5 20v-6M11 20V8M17 20V10"/><path d="M3 20h18"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+    <symbol id="i-kanban" viewBox="0 0 24 24"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="10" rx="1.5"/><rect x="17" y="4" width="5" height="13" rx="1.5"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3.5 20c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><circle cx="17" cy="9" r="2.5"/><path d="M15.8 15.3c2.5.5 4.2 2.2 4.2 4.7"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21c0-3.6 3.2-6 7.5-6s7.5 2.4 7.5 6"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4 20-7z"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-chev-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-chev-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+    <symbol id="i-chev-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h9M19 18h1"/><circle cx="16" cy="6" r="2.2"/><circle cx="10" cy="12" r="2.2"/><circle cx="16" cy="18" r="2.2"/></symbol>
+    <symbol id="i-arr-up" viewBox="0 0 24 24"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></symbol>
+    <symbol id="i-arr-down" viewBox="0 0 24 24"><path d="m7 7 10 10"/><path d="M17 8v9H8"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2z"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m3 7 9 6 9-6"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M16 3v4M8 3v4M3 11h18"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.3.9-4.5 4.4 1 6.1-5.5-2.9-5.5 2.9 1-6.1L3 9.5l6.3-.9L12 3z"/></symbol>
+    <symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="15" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="1.4" fill="currentColor" stroke="none"/><circle cx="15" cy="18" r="1.4" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M22 4H2l8 9v6l4 2v-8l8-9z"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 21V9"/><path d="m7 14 5-5 5 5"/><path d="M5 3h14"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 7"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 22 21H2L12 3z"/><path d="M12 10v4"/><circle cx="12" cy="17.6" r=".6" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M23 4v6h-6"/><path d="M20.5 15a9 9 0 1 1-.5-9.4L23 10"/></symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1.5"/><path d="M5 8v11h14V8"/><path d="M10 12h4"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M3 7v6h6"/><path d="M3 13a9 9 0 1 0 3-7.7L3 7"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 3h7v7"/><path d="M21 3l-9 9"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 21V4"/><path d="M4 4c3-2 6 2 10 0v9c-4 2-7-2-10 0"/></symbol>
+    <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="m12 2 2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4L12 2z"/></symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></symbol>
+    <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6l3.5-7z"/></symbol>
+    <symbol id="i-briefcase" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="3"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H4l2.3-2.9A8 8 0 1 1 21 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/></symbol>
+    <symbol id="i-pen" viewBox="0 0 24 24"><path d="m12 19 7-7 3 3-7 7-3-3z"/><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="m2 2 7.6 7.6"/><circle cx="11" cy="11" r="2"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/><path d="m14.5 4-5 16"/></symbol>
+    <symbol id="i-megaphone" viewBox="0 0 24 24"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+    <symbol id="i-rocket" viewBox="0 0 24 24"><path d="M4.5 16.5c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.7-.8.7-2 0-2.8-.8-.7-2.2-.7-3 .8z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.9A12.9 12.9 0 0 1 22 2c0 2.7-.9 7.4-6 11a22.4 22.4 0 0 1-4 2z"/><path d="M9 12H4s.5-3 2-4c1.6-1.1 5 0 5 0"/><path d="M12 15v5s3-.5 4-2c1.1-1.6 0-5 0-5"/></symbol>
+    <symbol id="i-flame" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.4-.5-2-1-3 2.5.5 5 2.6 5 6a5 5 0 0 1-10 0c0-1.2.2-2.4 1-3.5 0 1.4.5 2.5 1.5 3z"/><path d="M12 2c1 3 2.5 3.5 3.5 4.5A7 7 0 0 1 19 12a7 7 0 1 1-14 0c0-1.2.2-2.4.7-3.4C7 7 9 5 12 2z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9L9.2 3.9A2 2 0 0 0 7.5 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></symbol>
+    <!-- Иконка луны для переключателя темы -->
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+  </svg>
+
+  <!-- Живой фон · сине-голубая аврора -->
+  <div class="bg-aurora" aria-hidden="true">
+    <span class="orb orb--blue"></span>
+    <span class="orb orb--sky"></span>
+    <span class="orb orb--cyan"></span>
+    <span class="grain"></span>
+  </div>
+
+  <noscript><div class="noscript">Для работы fr. CRM включите JavaScript — вся логика выполняется локально, данные хранятся в вашем браузере.</div></noscript>
+
+  <div class="app" id="app">
+
+    <!-- ─── SIDEBAR · десктопная навигация ─── -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-logo">
+        <span class="logo-mark">fr.</span>
+        <span class="logo-word">CRM</span>
+        <span class="logo-ver">v1.2</span>
+      </div>
+
+      <button class="funnel-chip funnel-chip--side" type="button" data-action="funnel-menu" aria-haspopup="true" title="Сменить воронку">
+        <span class="funnel-chip-icon" id="side-funnel-icon"><svg class="ic ic-s"><use href="#i-pen"/></svg></span>
+        <span class="funnel-chip-text">
+          <span class="funnel-chip-label">Воронка</span>
+          <span class="funnel-chip-name" id="side-funnel-name">—</span>
+        </span>
+        <svg class="ic ic-s"><use href="#i-chev-down"/></svg>
+      </button>
+
+      <nav class="side-nav" aria-label="Основная навигация">
+        <p class="side-nav-group">Обзор</p>
+        <button class="nav-item" type="button" data-nav="home"><svg class="ic"><use href="#i-home"/></svg><span>Главная</span></button>
+        <button class="nav-item" type="button" data-nav="analytics"><svg class="ic"><use href="#i-chart"/></svg><span>Аналитика</span></button>
+
+        <p class="side-nav-group">Работа</p>
+        <button class="nav-item" type="button" data-nav="finance"><svg class="ic"><use href="#i-wallet"/></svg><span>Финансы</span></button>
+        <button class="nav-item" type="button" data-nav="tasks"><svg class="ic"><use href="#i-tasks"/></svg><span>Задачи</span><span class="nav-badge" id="nav-badge-tasks" hidden>0</span></button>
+        <button class="nav-item" type="button" data-nav="kanban"><svg class="ic"><use href="#i-kanban"/></svg><span>Воронка продаж</span><span class="nav-badge" id="nav-badge-kanban" hidden>0</span></button>
+
+        <p class="side-nav-group">Данные</p>
+        <button class="nav-item" type="button" data-nav="clients"><svg class="ic"><use href="#i-users"/></svg><span>База клиентов</span></button>
+        <button class="nav-item" type="button" data-nav="outreach"><svg class="ic"><use href="#i-send"/></svg><span>Рассылки</span><span class="nav-badge nav-badge--hot" id="nav-badge-outreach" hidden>0</span></button>
+        <button class="nav-item" type="button" data-nav="funnels"><svg class="ic"><use href="#i-layers"/></svg><span>Мультиворонки</span></button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <button class="side-user" type="button" data-action="open-modal" data-modal="modal-settings" title="Настройки и данные">
+          <span class="avatar avatar--me">fr</span>
+          <span class="side-user-text"><b>Дизайнер</b><i>localStorage · offline</i></span>
+          <svg class="ic ic-s"><use href="#i-sliders"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- ─── ОСНОВНАЯ КОЛОНКА ─── -->
+    <div class="main">
+
+      <header class="topbar" id="topbar">
+        <span class="topbar-logo" aria-hidden="true">fr.</span>
+        <h2 class="topbar-title" id="topbar-title">Главная</h2>
+
+        <button class="funnel-chip" type="button" data-action="funnel-menu" aria-haspopup="true" title="Сменить воронку">
+          <span class="funnel-chip-icon" id="top-funnel-icon"><svg class="ic ic-s"><use href="#i-pen"/></svg></span>
+          <span class="funnel-chip-name" id="top-funnel-name">—</span>
+          <svg class="ic ic-s"><use href="#i-chev-down"/></svg>
+        </button>
+
+        <span class="topbar-spacer"></span>
+
+        <button class="icon-btn topbar-search" type="button" data-action="open-search" title="Глобальный поиск (Ctrl+K)">
+          <svg class="ic"><use href="#i-search"/></svg><kbd>Ctrl K</kbd>
+        </button>
+        <button class="icon-btn" type="button" id="btn-notifs" title="Уведомления">
+          <svg class="ic"><use href="#i-bell"/></svg>
+          <span class="dot-badge" id="notif-badge" hidden>0</span>
+        </button>
+        <button class="avatar avatar--me avatar-btn" type="button" data-action="open-modal" data-modal="modal-settings" title="Настройки">fr</button>
+      </header>
+
+      <main class="screens" id="screens">
+
+        <!-- ═══ ЭКРАН 1 · ГЛАВНАЯ: ОНБОРДИНГ + ДАШБОРД ═══ -->
+        <section class="screen" id="screen-home" data-screen="home" data-title="Главная">
+
+          <!-- Онбординг · чистый старт, без демо -->
+          <div class="onboarding" id="onboarding" hidden>
+            <div class="onb-hero striped striped--blue">
+              <p class="onb-kicker">личная crm для дизайнера</p>
+              <h1 class="onb-logo"><span>fr.</span> CRM</h1>
+              <p class="onb-tagline">Система решения ваших рутин</p>
+              <div class="onb-cta">
+                <button class="btn btn-primary btn-lg" type="button" data-action="start">Присоединяйся<svg class="ic ic-s"><use href="#i-chev-right"/></svg></button>
+              </div>
+              <div class="onb-ticker" aria-hidden="true">
+                <span>Прогрев</span><svg class="ic ic-xs"><use href="#i-chev-right"/></svg>
+                <span>Обсуждение</span><svg class="ic ic-xs"><use href="#i-chev-right"/></svg>
+                <span>Оплата</span><svg class="ic ic-xs"><use href="#i-chev-right"/></svg>
+                <span>Разработка</span><svg class="ic ic-xs"><use href="#i-chev-right"/></svg>
+                <span>Завершение</span>
+              </div>
+            </div>
+
+            <h2 class="onb-features-title">Что умеет наша CRM</h2>
+            <div class="onb-grid">
+              <article class="feature-card" style="--d:0"><span class="feature-ic"><svg class="ic"><use href="#i-folder"/></svg></span><h3>База</h3><p>Контакты, история заказов и заметки — всё о клиенте в одной карточке.</p></article>
+              <article class="feature-card" style="--d:1"><span class="feature-ic"><svg class="ic"><use href="#i-filter"/></svg></span><h3>Воронка</h3><p>Канбан от прогрева до завершения: перетаскивайте сделки по этапам.</p></article>
+              <article class="feature-card" style="--d:2"><span class="feature-ic"><svg class="ic"><use href="#i-layers"/></svg></span><h3>Мультиворонки</h3><p>До трёх ниш параллельно — дизайн, код, маркетинг — без смешивания данных.</p></article>
+              <article class="feature-card" style="--d:3"><span class="feature-ic"><svg class="ic"><use href="#i-chart"/></svg></span><h3>Аналитика</h3><p>Динамика продаж, KPI задач и сводный отчёт — цифры собираются сами.</p></article>
+              <article class="feature-card" style="--d:4"><span class="feature-ic"><svg class="ic"><use href="#i-tasks"/></svg></span><h3>Задачи</h3><p>День, неделя, месяц. Сложность и приоритеты — фокус на важном.</p></article>
+              <article class="feature-card" style="--d:5"><span class="feature-ic"><svg class="ic"><use href="#i-wallet"/></svg></span><h3>Финансы</h3><p>Выручка, расходы и прибыль по периодам. Бизнес и личный счёт — раздельно.</p></article>
+              <article class="feature-card" style="--d:6"><span class="feature-ic"><svg class="ic"><use href="#i-send"/></svg></span><h3>Рассылки</h3><p>20+ полей аутрича: от зацепки до результата. Ни один лид не потеряется.</p></article>
+            </div>
+            <p class="onb-note">Данные хранятся локально в вашем браузере. Без серверов, без регистрации. Старт — с чистого листа.</p>
+          </div>
+
+          <!-- Дашборд -->
+          <div class="dashboard" id="dashboard" hidden>
+            <header class="dash-head">
+              <div>
+                <p class="dash-date" id="dash-date">—</p>
+                <h1 class="dash-greeting" id="dash-greeting">Добрый день</h1>
+                <p class="dash-sub" id="dash-funnel-label">—</p>
+              </div>
+            </header>
+
+            <!-- Поиск push-down: результаты сдвигают контент вниз -->
+            <div class="home-search" id="home-search">
+              <div class="home-search-bar">
+                <svg class="ic"><use href="#i-search"/></svg>
+                <input type="search" id="home-search-input" placeholder="Поиск: клиенты, сделки, задачи, операции…" autocomplete="off">
+              </div>
+              <div class="search-results" id="home-search-results" hidden></div>
+            </div>
+
+            <div class="stat-chips" id="home-stats"></div>
+
+            <!-- Карусель счетов · кликабельные точки -->
+            <section class="accounts">
+              <div class="section-head">
+                <h2>Счета</h2>
+                <div class="carousel-dots" id="accounts-dots" role="tablist" aria-label="Счета">
+                  <button type="button" class="carousel-dot is-active" data-slide="0" aria-label="Сбережения"></button>
+                  <button type="button" class="carousel-dot" data-slide="1" aria-label="Личные расходы"></button>
+                  <button type="button" class="carousel-dot" data-slide="2" aria-label="Бизнес"></button>
+                </div>
+              </div>
+              <div class="accounts-track" id="accounts-track">
+
+                <article class="account-card striped striped--blue" id="card-savings">
+                  <header><span class="account-ic"><svg class="ic"><use href="#i-target"/></svg></span><h3>Сбережения</h3>
+                    <button class="icon-btn icon-btn--glass" type="button" data-action="edit-account" data-account="savings" title="Изменить цель"><svg class="ic ic-s"><use href="#i-edit"/></svg></button>
+                  </header>
+                  <p class="account-sum" id="savings-balance">0 ₽</p>
+                  <p class="account-goal" id="savings-goal-label">Цель: —</p>
+                  <div class="progress"><span class="progress-fill" id="savings-progress" style="width:0%"></span></div>
+                  <p class="account-left" id="savings-left">Не хватает —</p>
+                  <footer>
+                    <button class="btn btn-glass btn-sm" type="button" data-action="account-op" data-account="savings" data-type="income"><svg class="ic ic-s"><use href="#i-plus"/></svg>Пополнить</button>
+                    <button class="btn btn-glass btn-sm" type="button" data-action="account-op" data-account="savings" data-type="expense">Списать</button>
+                  </footer>
+                </article>
+
+                <article class="account-card striped striped--sky" id="card-personal">
+                  <header><span class="account-ic"><svg class="ic"><use href="#i-wallet"/></svg></span><h3>Личные расходы</h3>
+                    <button class="icon-btn icon-btn--glass" type="button" data-action="edit-account" data-account="personal" title="Изменить лимит"><svg class="ic ic-s"><use href="#i-edit"/></svg></button>
+                  </header>
+                  <p class="account-sum" id="personal-spent">0 ₽</p>
+                  <p class="account-goal" id="personal-limit-label">Лимит на месяц: —</p>
+                  <div class="progress progress--warn"><span class="progress-fill" id="personal-progress" style="width:0%"></span></div>
+                  <p class="account-left" id="personal-left">Осталось —</p>
+                  <footer>
+                    <button class="btn btn-glass btn-sm" type="button" data-action="account-op" data-account="personal" data-type="expense"><svg class="ic ic-s"><use href="#i-plus"/></svg>Расход</button>
+                    <button class="btn btn-glass btn-sm" type="button" data-action="goto-finance" data-account="personal">История</button>
+                  </footer>
+                </article>
+
+                <article class="account-card striped striped--ice" id="card-business">
+                  <header><span class="account-ic"><svg class="ic"><use href="#i-briefcase"/></svg></span><h3>Бизнес · месяц</h3></header>
+                  <p class="account-sum" id="business-profit">0 ₽</p>
+                  <p class="account-goal" id="business-sub">Прибыль за текущий месяц</p>
+                  <div class="account-split">
+                    <span class="split-in"><svg class="ic ic-xs"><use href="#i-arr-up"/></svg><b id="business-income">0 ₽</b></span>
+                    <span class="split-out"><svg class="ic ic-xs"><use href="#i-arr-down"/></svg><b id="business-expense">0 ₽</b></span>
+                  </div>
+                  <footer>
+                    <button class="btn btn-glass btn-sm" type="button" data-action="goto-finance" data-account="business">Открыть финансы<svg class="ic ic-s"><use href="#i-chev-right"/></svg></button>
+                  </footer>
+                </article>
+
+              </div>
+            </section>
+
+            <section class="today">
+              <div class="section-head">
+                <h2>События на сегодня</h2>
+                <span class="pill pill-soft" id="today-count">0</span>
+                <button class="btn btn-link" type="button" data-nav="tasks">Все задачи<svg class="ic ic-s"><use href="#i-chev-right"/></svg></button>
+              </div>
+              <div class="card today-card">
+                <div class="timeline" id="today-list"></div>
+              </div>
+            </section>
+
+            <section class="quick-row">
+              <button class="quick-btn" type="button" data-action="open-modal" data-modal="modal-task"><span><svg class="ic"><use href="#i-tasks"/></svg></span>Задача</button>
+              <button class="quick-btn" type="button" data-action="open-modal" data-modal="modal-operation"><span><svg class="ic"><use href="#i-wallet"/></svg></span>Операция</button>
+              <button class="quick-btn" type="button" data-action="open-modal" data-modal="modal-client"><span><svg class="ic"><use href="#i-user"/></svg></span>Клиент</button>
+              <button class="quick-btn" type="button" data-action="open-modal" data-modal="modal-deal"><span><svg class="ic"><use href="#i-kanban"/></svg></span>Сделка</button>
+            </section>
+          </div>
+        </section>
+
+        <!-- ═══ ЭКРАН 2 · ФИНАНСЫ ═══ -->
+        <section class="screen" id="screen-finance" data-screen="finance" data-title="Финансы" hidden>
+          <header class="screen-head">
+            <div><h1>Финансы</h1><p class="screen-sub" id="fin-sub">Бизнес-счёт</p></div>
+            <button class="btn btn-primary" type="button" data-action="open-modal" data-modal="modal-operation"><svg class="ic ic-s"><use href="#i-plus"/></svg>Добавить операцию</button>
+          </header>
+
+          <div class="segmented segmented--wide" id="fin-account-switch" role="tablist" aria-label="Счёт">
+            <button type="button" class="is-active" data-fin-account="business" role="tab"><svg class="ic ic-s"><use href="#i-briefcase"/></svg>Бизнес</button>
+            <button type="button" data-fin-account="personal" role="tab"><svg class="ic ic-s"><use href="#i-wallet"/></svg>Личный счёт</button>
+          </div>
+          <p class="swipe-hint"><svg class="ic ic-xs"><use href="#i-chev-left"/></svg>свайпните, чтобы сменить счёт<svg class="ic ic-xs"><use href="#i-chev-right"/></svg></p>
+
+          <div class="segmented" id="fin-period" role="tablist" aria-label="Период">
+            <button type="button" data-fin-period="week">Неделя</button>
+            <button type="button" class="is-active" data-fin-period="month">Месяц</button>
+            <button type="button" data-fin-period="quarter">Квартал</button>
+            <button type="button" data-fin-period="year">Год</button>
+          </div>
+
+          <div class="fin-grid">
+            <article class="card profit-card">
+              <p class="card-label">Прибыль за период</p>
+              <p class="big-num" id="fin-profit">0 ₽</p>
+              <p class="delta" id="fin-profit-delta"><svg class="ic ic-s"><use href="#i-arr-up"/></svg><b>0%</b><span>к прошлому периоду</span></p>
+              <div class="spark" id="fin-spark" aria-hidden="true"></div>
+            </article>
+            <article class="card mini-card mini-card--in">
+              <p class="card-label"><span class="mini-ic mini-ic--in"><svg class="ic ic-s"><use href="#i-arr-up"/></svg></span>Выручка</p>
+              <p class="mid-num" id="fin-income">0 ₽</p>
+              <div class="bars bars--in" id="fin-income-bars" aria-hidden="true"></div>
+            </article>
+            <article class="card mini-card mini-card--out">
+              <p class="card-label"><span class="mini-ic mini-ic--out"><svg class="ic ic-s"><use href="#i-arr-down"/></svg></span>Расходы</p>
+              <p class="mid-num" id="fin-expense">0 ₽</p>
+              <div class="bars bars--out" id="fin-expense-bars" aria-hidden="true"></div>
+            </article>
+          </div>
+
+          <section class="card ops-card">
+            <div class="section-head section-head--wrap">
+              <h2>Все операции</h2><span class="pill pill-soft" id="ops-count">0</span>
+              <div class="chip-row" id="fin-type-filter">
+                <button class="chip is-active" type="button" data-fin-type="all">Все</button>
+                <button class="chip" type="button" data-fin-type="income">Доходы</button>
+                <button class="chip" type="button" data-fin-type="expense">Расходы</button>
+              </div>
+              <label class="inline-search"><svg class="ic ic-s"><use href="#i-search"/></svg><input type="search" id="fin-search" placeholder="Поиск операций…" autocomplete="off"></label>
+            </div>
+            <div class="table-wrap">
+              <table class="table table--cards" id="ops-table">
+                <thead><tr><th>№</th><th>Отправитель</th><th>Получатель</th><th>Сумма</th><th>Дата</th><th>Примечание</th><th class="th-actions"></th></tr></thead>
+                <tbody id="ops-tbody"></tbody>
+              </table>
+            </div>
+            <div id="ops-empty"></div>
+          </section>
+        </section>
+
+        <!-- ═══ ЭКРАН 3 · ЗАДАЧИ ═══ -->
+        <section class="screen" id="screen-tasks" data-screen="tasks" data-title="Задачи" hidden>
+          <header class="screen-head">
+            <div><h1 id="tasks-month-label">—</h1><p class="screen-sub" id="tasks-sub">Планируйте день без хаоса</p></div>
+            <div class="head-actions">
+              <label class="inline-search"><svg class="ic ic-s"><use href="#i-search"/></svg><input type="search" id="tasks-search" placeholder="Поиск задач…" autocomplete="off"></label>
+              <button class="btn btn-primary btn-icon-m" type="button" data-action="open-modal" data-modal="modal-task" title="Создать задачу"><svg class="ic"><use href="#i-plus"/></svg><span class="btn-text-m">Задача</span></button>
+            </div>
+          </header>
+
+          <div class="segmented" id="tasks-view" role="tablist" aria-label="Вид календаря">
+            <button type="button" data-tasks-view="day">День</button>
+            <button type="button" class="is-active" data-tasks-view="week">Неделя</button>
+            <button type="button" data-tasks-view="month">Месяц</button>
+          </div>
+
+          <div class="card calendar-card">
+            <div class="calendar-nav">
+              <button class="icon-btn" type="button" id="cal-prev" title="Назад"><svg class="ic"><use href="#i-chev-left"/></svg></button>
+              <button class="btn btn-soft btn-sm" type="button" id="cal-today">Сегодня</button>
+              <button class="icon-btn" type="button" id="cal-next" title="Вперёд"><svg class="ic"><use href="#i-chev-right"/></svg></button>
+            </div>
+            <div id="tasks-calendar"></div>
+          </div>
+
+          <div class="filters-row">
+            <div class="chip-row" id="tasks-complexity">
+              <button class="chip is-active" type="button" data-task-cx="all">Все</button>
+              <button class="chip" type="button" data-task-cx="easy">Лёгкие</button>
+              <button class="chip" type="button" data-task-cx="medium">Средние</button>
+              <button class="chip" type="button" data-task-cx="hard">Сложные</button>
+            </div>
+            <select id="tasks-priority" class="select select-sm" aria-label="Приоритет">
+              <option value="all">Любой приоритет</option>
+              <option value="critical">Критический</option>
+              <option value="high">Высокий</option>
+              <option value="medium">Средний</option>
+              <option value="low">Низкий</option>
+            </select>
+            <div class="segmented segmented-sm" id="tasks-status">
+              <button type="button" class="is-active" data-task-status="active">Активные</button>
+              <button type="button" data-task-status="done">Готово</button>
+              <button type="button" data-task-status="all">Все</button>
+            </div>
+          </div>
+
+          <div class="tasks-list" id="tasks-list"></div>
+
+          <section class="all-events">
+            <div class="section-head"><h2>Общий календарь событий</h2><span class="screen-sub">задачи · сделки · платежи</span></div>
+            <div class="card"><div id="all-events-list"></div></div>
+          </section>
+        </section>
+
+        <!-- ═══ ЭКРАН 4 · АНАЛИТИКА ═══ -->
+        <section class="screen" id="screen-analytics" data-screen="analytics" data-title="Аналитика" hidden>
+          <header class="screen-head">
+            <div><h1>Аналитика</h1><p class="screen-sub" id="ana-sub">Все цифры собираются из ваших разделов</p></div>
+            <div class="head-actions">
+              <select id="ana-period" class="select select-sm" aria-label="Период аналитики">
+                <option value="week">Неделя</option>
+                <option value="month" selected>Месяц</option>
+                <option value="quarter">Квартал</option>
+                <option value="year">Год</option>
+              </select>
+              <button class="btn btn-soft" type="button" id="btn-report-download"><svg class="ic ic-s"><use href="#i-download"/></svg>Отчёт .txt</button>
+            </div>
+          </header>
+
+          <div class="ana-grid">
+            <article class="card ana-card">
+              <p class="card-label"><span class="mini-ic mini-ic--blue"><svg class="ic ic-s"><use href="#i-clock"/></svg></span>Средняя длительность сделок</p>
+              <p class="big-num"><span id="ana-avg-days">—</span><small> дней</small></p>
+              <p class="card-sub" id="ana-avg-sub">по завершённым сделкам</p>
+              <button class="btn btn-soft btn-sm" type="button" data-action="open-modal" data-modal="modal-deal"><svg class="ic ic-s"><use href="#i-plus"/></svg>Добавить сделку</button>
+            </article>
+
+            <article class="card ana-card ana-card--wide">
+              <p class="card-label"><span class="mini-ic mini-ic--in"><svg class="ic ic-s"><use href="#i-chart"/></svg></span>Динамика продаж</p>
+              <p class="card-sub">данные из раздела «Финансы» · доходы бизнес-счёта</p>
+              <div class="chart" id="ana-sales-chart"></div>
+              <div class="chart-legend"><span><i class="lg lg--in"></i>Выручка</span><span><i class="lg lg--out"></i>Расходы</span><span><i class="lg lg--profit"></i>Прибыль</span></div>
+            </article>
+
+            <article class="card ana-card ana-card--kpi">
+              <p class="card-label"><span class="mini-ic mini-ic--sky"><svg class="ic ic-s"><use href="#i-tasks"/></svg></span>KPI · выполнение задач</p>
+              <div class="ring-wrap">
+                <svg viewBox="0 0 120 120" class="ring" aria-hidden="true">
+                  <circle class="ring-bg" cx="60" cy="60" r="52"/>
+                  <circle class="ring-fg" id="kpi-ring" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="0 100"/>
+                </svg>
+                <div class="ring-center"><b id="kpi-percent">0%</b><span>закрыто</span></div>
+              </div>
+              <p class="card-sub"><b id="kpi-done">0</b> из <b id="kpi-total">0</b> задач · <span id="kpi-sub">—</span></p>
+              <button class="btn btn-soft btn-sm" type="button" data-nav="tasks">Открыть задачи<svg class="ic ic-s"><use href="#i-chev-right"/></svg></button>
+            </article>
+
+            <article class="card ana-card ana-card--wide">
+              <p class="card-label"><span class="mini-ic mini-ic--blue"><svg class="ic ic-s"><use href="#i-kanban"/></svg></span>Конверсия по этапам воронки</p>
+              <div class="stage-bars" id="ana-funnel-bars"></div>
+            </article>
+
+            <article class="card ana-card ana-card--full">
+              <div class="section-head">
+                <h2>Сводный отчёт</h2>
+                <div class="head-actions">
+                  <button class="icon-btn" type="button" id="btn-report-refresh" title="Обновить"><svg class="ic"><use href="#i-refresh"/></svg></button>
+                  <button class="btn btn-soft btn-sm" type="button" id="btn-report-copy"><svg class="ic ic-s"><use href="#i-copy"/></svg>Скопировать</button>
+                </div>
+              </div>
+              <div class="report-text" id="report-text"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- ═══ ЭКРАН 5 · МУЛЬТИВОРОНКИ ═══ -->
+        <section class="screen" id="screen-funnels" data-screen="funnels" data-title="Мультиворонки" hidden>
+          <header class="screen-head">
+            <div><h1>Мультиворонки</h1><p class="screen-sub">До трёх независимых пространств: клиенты, сделки, финансы и задачи не смешиваются</p></div>
+            <button class="btn btn-primary" type="button" id="btn-new-funnel" data-action="open-modal" data-modal="modal-funnel"><svg class="ic ic-s"><use href="#i-plus"/></svg>Создать воронку</button>
+          </header>
+          <div class="funnels-grid" id="funnels-grid"></div>
+          <p class="limit-hint" id="funnel-limit" hidden>Достигнут лимит: 3 воронки. Удалите одну, чтобы создать новую.</p>
+        </section>
+
+        <!-- ═══ ЭКРАН 6 · ВОРОНКА ПРОДАЖ (КАНБАН) ═══ -->
+        <section class="screen" id="screen-kanban" data-screen="kanban" data-title="Воронка продаж" hidden>
+          <header class="screen-head">
+            <div><h1 id="kanban-title">Воронка продаж</h1><p class="screen-sub" id="kanban-sub">Перетаскивайте карточки между этапами</p></div>
+            <div class="head-actions">
+              <label class="inline-search"><svg class="ic ic-s"><use href="#i-search"/></svg><input type="search" id="kanban-search" placeholder="Поиск сделок…" autocomplete="off"></label>
+              <button class="btn btn-soft" type="button" id="btn-completed"><svg class="ic ic-s"><use href="#i-archive"/></svg>Завершённые<span class="pill pill-dark" id="completed-count">0</span></button>
+              <button class="btn btn-primary btn-icon-m" type="button" data-action="open-modal" data-modal="modal-deal"><svg class="ic"><use href="#i-plus"/></svg><span class="btn-text-m">Сделка</span></button>
+            </div>
+          </header>
+
+          <div class="board-wrap" id="kanban-board">
+            <div class="board">
+              <div class="kanban-col kanban-col--warmup" data-stage="warmup">
+                <header><span class="stage-dot"></span><h3>Прогрев</h3><span class="col-count" data-col-count>0</span><span class="col-sum" data-col-sum>0 ₽</span></header>
+                <div class="kanban-drop" data-drop="warmup" id="col-warmup"></div>
+                <button class="col-add" type="button" data-action="add-deal" data-stage="warmup"><svg class="ic ic-s"><use href="#i-plus"/></svg>Сделка</button>
+              </div>
+              <div class="kanban-col kanban-col--discussion" data-stage="discussion">
+                <header><span class="stage-dot"></span><h3>Обсуждение</h3><span class="col-count" data-col-count>0</span><span class="col-sum" data-col-sum>0 ₽</span></header>
+                <div class="kanban-drop" data-drop="discussion" id="col-discussion"></div>
+                <button class="col-add" type="button" data-action="add-deal" data-stage="discussion"><svg class="ic ic-s"><use href="#i-plus"/></svg>Сделка</button>
+              </div>
+              <div class="kanban-col kanban-col--payment" data-stage="payment">
+                <header><span class="stage-dot"></span><h3>Оплата</h3><span class="col-count" data-col-count>0</span><span class="col-sum" data-col-sum>0 ₽</span></header>
+                <div class="kanban-drop" data-drop="payment" id="col-payment"></div>
+                <button class="col-add" type="button" data-action="add-deal" data-stage="payment"><svg class="ic ic-s"><use href="#i-plus"/></svg>Сделка</button>
+              </div>
+              <div class="kanban-col kanban-col--development" data-stage="development">
+                <header><span class="stage-dot"></span><h3>Разработка</h3><span class="col-count" data-col-count>0</span><span class="col-sum" data-col-sum>0 ₽</span></header>
+                <div class="kanban-drop" data-drop="development" id="col-development"></div>
+                <button class="col-add" type="button" data-action="add-deal" data-stage="development"><svg class="ic ic-s"><use href="#i-plus"/></svg>Сделка</button>
+              </div>
+              <div class="kanban-col kanban-col--completion" data-stage="completion">
+                <header><span class="stage-dot"></span><h3>Завершение</h3><span class="col-count" data-col-count>0</span><span class="col-sum" data-col-sum>0 ₽</span></header>
+                <div class="kanban-drop" data-drop="completion" id="col-completion"></div>
+                <button class="col-add" type="button" data-action="add-deal" data-stage="completion"><svg class="ic ic-s"><use href="#i-plus"/></svg>Сделка</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card completed-panel" id="kanban-completed" hidden>
+            <div class="section-head"><h2>Завершённые сделки</h2><button class="btn btn-soft btn-sm" type="button" id="btn-completed-back"><svg class="ic ic-s"><use href="#i-chev-left"/></svg>К доске</button></div>
+            <div id="completed-list"></div>
+          </div>
+        </section>
+
+        <!-- ═══ ЭКРАН 7 · БАЗА КЛИЕНТОВ ═══ -->
+        <section class="screen" id="screen-clients" data-screen="clients" data-title="База клиентов" hidden>
+          <header class="screen-head">
+            <div><h1>База клиентов</h1><p class="screen-sub"><span id="clients-count">0</span> контактов в текущей воронке</p></div>
+            <div class="head-actions">
+              <label class="inline-search"><svg class="ic ic-s"><use href="#i-search"/></svg><input type="search" id="clients-search" placeholder="Имя, телефон, почта…" autocomplete="off"></label>
+              <button class="btn btn-primary btn-icon-m" type="button" data-action="open-modal" data-modal="modal-client"><svg class="ic"><use href="#i-plus"/></svg><span class="btn-text-m">Клиент</span></button>
+            </div>
+          </header>
+
+          <div class="chip-row chip-row--scroll" id="clients-status">
+            <button class="chip is-active" type="button" data-client-status="all">Все</button>
+            <button class="chip" type="button" data-client-status="lead">Лиды</button>
+            <button class="chip" type="button" data-client-status="active">Активные</button>
+            <button class="chip" type="button" data-client-status="vip">VIP</button>
+            <button class="chip" type="button" data-client-status="archive">Архив</button>
+          </div>
+
+          <section class="card">
+            <div class="table-wrap">
+              <table class="table table--cards" id="clients-table">
+                <thead><tr><th>Клиент</th><th>Контакты</th><th>История заказов</th><th>Платежи</th><th>Заметки</th><th>Статус</th><th class="th-actions"></th></tr></thead>
+                <tbody id="clients-tbody"></tbody>
+              </table>
+            </div>
+            <div id="clients-empty"></div>
+          </section>
+        </section>
+
+        <!-- ═══ ЭКРАН 8 · РАССЫЛКИ ═══ -->
+        <section class="screen" id="screen-outreach" data-screen="outreach" data-title="Рассылки" hidden>
+          <header class="screen-head">
+            <div><h1>Рассылки</h1><p class="screen-sub">Аутрич-таблица · 20 полей на каждый контакт</p></div>
+            <div class="head-actions">
+              <button class="btn btn-soft" type="button" id="btn-outreach-csv"><svg class="ic ic-s"><use href="#i-download"/></svg>CSV</button>
+              <button class="btn btn-primary btn-icon-m" type="button" data-action="open-modal" data-modal="modal-outreach"><svg class="ic"><use href="#i-plus"/></svg><span class="btn-text-m">Запись</span></button>
+            </div>
+          </header>
+
+          <div class="stat-chips" id="outreach-stats"></div>
+
+          <div class="filters-row">
+            <label class="inline-search inline-search--grow"><svg class="ic ic-s"><use href="#i-search"/></svg><input type="search" id="outreach-search" placeholder="Бизнес, ниша, город, оффер…" autocomplete="off"></label>
+            <select id="outreach-status-filter" class="select select-sm" aria-label="Статус рассылки">
+              <option value="all">Все статусы</option>
+              <option value="draft">Черновик</option>
+              <option value="sent">Отправлено</option>
+              <option value="replied">Ответил</option>
+              <option value="interested">Интерес</option>
+              <option value="rejected">Отказ</option>
+              <option value="client">Клиент</option>
+            </select>
+          </div>
+
+          <section class="card">
+            <div class="table-wrap table-wrap--hscroll">
+              <table class="table table--scroll" id="outreach-table">
+                <thead>
+                  <tr>
+                    <th>№</th><th class="th-sticky">Бизнес</th><th>Ниша</th><th>Дата</th><th>Город</th><th>Ссылка</th><th>Владелец</th>
+                    <th>Состояние профиля</th><th>Что улучшить</th><th>Потенциал</th><th>Оффер</th><th>Зацепка</th>
+                    <th>Дата ответа</th><th>Статус</th><th>Реакция</th><th>Следующий шаг</th><th>Интерес</th>
+                    <th>Концепция</th><th>Стоимость</th><th>Результат</th><th>Комментарий</th><th class="th-actions"></th>
+                  </tr>
+                </thead>
+                <tbody id="outreach-tbody"></tbody>
+              </table>
+            </div>
+            <div id="outreach-empty"></div>
+            <!-- Подсказка — футер карточки, строго внутри плашки -->
+            <p class="swipe-hint swipe-hint--table"><svg class="ic ic-xs"><use href="#i-chev-left"/></svg>таблица скроллится по горизонтали<svg class="ic ic-xs"><use href="#i-chev-right"/></svg></p>
+          </section>
+        </section>
+
+      </main>
+    </div>
+
+    <!-- ─── BOTTOM NAV · мобильная навигация ─── -->
+    <nav class="bottomnav" id="bottomnav" aria-label="Мобильная навигация">
+      <button class="bn-item" type="button" data-nav="home"><svg class="ic"><use href="#i-home"/></svg><span>Главная</span></button>
+      <button class="bn-item" type="button" data-nav="finance"><svg class="ic"><use href="#i-wallet"/></svg><span>Финансы</span></button>
+      <button class="bn-fab" type="button" data-action="open-quick" title="Быстрое создание"><svg class="ic"><use href="#i-plus"/></svg></button>
+      <button class="bn-item" type="button" data-nav="tasks"><svg class="ic"><use href="#i-tasks"/></svg><span>Задачи</span><i class="bn-dot" id="bn-dot-tasks" hidden></i></button>
+      <button class="bn-item" type="button" data-action="open-more"><svg class="ic"><use href="#i-dots"/></svg><span>Ещё</span></button>
+    </nav>
+  </div>
+
+  <!-- POPOVER · переключатель воронок -->
+  <div class="popover" id="funnel-menu" hidden>
+    <p class="popover-title">Активная воронка</p>
+    <div class="popover-list" id="funnel-menu-list"></div>
+    <button class="popover-foot" type="button" data-nav="funnels"><svg class="ic ic-s"><use href="#i-layers"/></svg>Управлять воронками</button>
+  </div>
+
+  <!-- DRAWER · уведомления -->
+  <aside class="drawer" id="drawer-notifs" aria-hidden="true">
+    <div class="drawer-backdrop" data-close></div>
+    <div class="drawer-panel" role="dialog" aria-modal="true" aria-label="Уведомления">
+      <header class="drawer-head">
+        <h2>Уведомления</h2>
+        <button class="btn btn-soft btn-sm" type="button" id="btn-notifs-read"><svg class="ic ic-s"><use href="#i-check"/></svg>Прочитать все</button>
+        <button class="icon-btn" type="button" data-close title="Закрыть"><svg class="ic"><use href="#i-x"/></svg></button>
+      </header>
+      <div class="drawer-body" id="notif-list"></div>
+    </div>
+  </aside>
+
+  <!-- DRAWER · карточка клиента -->
+  <aside class="drawer" id="drawer-client" aria-hidden="true">
+    <div class="drawer-backdrop" data-close></div>
+    <div class="drawer-panel drawer-panel--wide" role="dialog" aria-modal="true" aria-label="Карточка клиента">
+      <header class="drawer-head">
+        <h2>Клиент</h2>
+        <button class="icon-btn" type="button" data-close title="Закрыть"><svg class="ic"><use href="#i-x"/></svg></button>
+      </header>
+      <div class="drawer-body">
+        <div class="client-hero striped striped--blue">
+          <span class="avatar avatar-xl" id="client-avatar">—</span>
+          <div class="client-hero-text">
+            <h3 id="client-name">—</h3>
+            <p id="client-since">—</p>
+          </div>
+          <span class="pill pill-dark" id="client-status-badge">—</span>
+        </div>
+
+        <div class="client-stats">
+          <div><span>Заказы</span><b id="client-deals-count">0</b></div>
+          <div><span>Оплачено</span><b id="client-paid">0 ₽</b></div>
+          <div><span>Долг</span><b id="client-debt" class="txt-danger">0 ₽</b></div>
+        </div>
+
+        <div class="client-actions">
+          <a class="ca-btn" id="client-call" href="#"><span><svg class="ic"><use href="#i-phone"/></svg></span>Позвонить</a>
+          <a class="ca-btn" id="client-mail" href="#"><span><svg class="ic"><use href="#i-mail"/></svg></span>Почта</a>
+          <button class="ca-btn ca-btn--primary" type="button" id="client-add-deal"><span><svg class="ic"><use href="#i-kanban"/></svg></span>Сделка</button>
+          <button class="ca-btn" type="button" id="client-add-task"><span><svg class="ic"><use href="#i-tasks"/></svg></span>Задача</button>
+          <button class="ca-btn" type="button" id="client-add-pay"><span><svg class="ic"><use href="#i-wallet"/></svg></span>Платёж</button>
+        </div>
+
+        <div class="client-contacts" id="client-contacts"></div>
+
+        <section class="drawer-section"><h4>История заказов</h4><div id="client-deals"></div></section>
+        <section class="drawer-section"><h4>Платежи</h4><div id="client-payments"></div></section>
+        <section class="drawer-section">
+          <h4>Заметки</h4>
+          <textarea id="client-notes" class="textarea" rows="3" placeholder="Заметки о клиенте…"></textarea>
+          <button class="btn btn-soft btn-sm" type="button" id="client-notes-save"><svg class="ic ic-s"><use href="#i-check"/></svg>Сохранить заметку</button>
+        </section>
+      </div>
+      <footer class="drawer-foot">
+        <button class="btn btn-soft" type="button" id="client-edit-btn"><svg class="ic ic-s"><use href="#i-edit"/></svg>Редактировать</button>
+        <button class="btn btn-danger-ghost" type="button" id="client-delete-btn"><svg class="ic ic-s"><use href="#i-trash"/></svg>Удалить</button>
+      </footer>
+    </div>
+  </aside>
+
+  <!-- DRAWER · карточка сделки -->
+  <aside class="drawer" id="drawer-deal" aria-hidden="true">
+    <div class="drawer-backdrop" data-close></div>
+    <div class="drawer-panel" role="dialog" aria-modal="true" aria-label="Карточка сделки">
+      <header class="drawer-head">
+        <h2>Сделка</h2>
+        <button class="icon-btn" type="button" data-close title="Закрыть"><svg class="ic"><use href="#i-x"/></svg></button>
+      </header>
+      <div class="drawer-body">
+        <h3 class="deal-title" id="deal-title">—</h3>
+        <button class="deal-client-link" type="button" id="deal-client-link"><svg class="ic ic-s"><use href="#i-users"/></svg><span id="deal-client-name">—</span><svg class="ic ic-s"><use href="#i-chev-right"/></svg></button>
+        <p class="big-num" id="deal-amount">0 ₽</p>
+        <p class="card-sub" id="deal-service">—</p>
+
+        <div class="stage-stepper" id="deal-stepper">
+          <button type="button" data-deal-stage="warmup"><i></i>Прогрев</button>
+          <button type="button" data-deal-stage="discussion"><i></i>Обсуждение</button>
+          <button type="button" data-deal-stage="payment"><i></i>Оплата</button>
+          <button type="button" data-deal-stage="development"><i></i>Разработка</button>
+          <button type="button" data-deal-stage="completion"><i></i>Завершение</button>
+        </div>
+
+        <div class="deal-meta" id="deal-meta"></div>
+        <p class="deal-note" id="deal-note"></p>
+
+        <div class="deal-actions">
+          <button class="btn btn-primary btn-block" type="button" id="deal-pay-btn"><svg class="ic ic-s"><use href="#i-wallet"/></svg>Провести оплату</button>
+          <button class="btn btn-success" type="button" id="deal-complete-btn"><svg class="ic ic-s"><use href="#i-check"/></svg>Завершить сделку</button>
+        </div>
+      </div>
+      <footer class="drawer-foot">
+        <button class="btn btn-soft" type="button" id="deal-edit-btn"><svg class="ic ic-s"><use href="#i-edit"/></svg>Редактировать</button>
+        <button class="btn btn-danger-ghost" type="button" id="deal-delete-btn"><svg class="ic ic-s"><use href="#i-trash"/></svg>Удалить</button>
+      </footer>
+    </div>
+  </aside>
+
+  <!-- SHEETS -->
+  <div class="sheet" id="sheet-more" aria-hidden="true">
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet-panel" role="dialog" aria-modal="true" aria-label="Ещё">
+      <span class="sheet-grip" aria-hidden="true"></span>
+      <div class="sheet-grid">
+        <button type="button" data-nav="kanban"><svg class="ic"><use href="#i-kanban"/></svg>Воронка продаж</button>
+        <button type="button" data-nav="analytics"><svg class="ic"><use href="#i-chart"/></svg>Аналитика</button>
+        <button type="button" data-nav="clients"><svg class="ic"><use href="#i-users"/></svg>База клиентов</button>
+        <button type="button" data-nav="outreach"><svg class="ic"><use href="#i-send"/></svg>Рассылки</button>
+        <button type="button" data-nav="funnels"><svg class="ic"><use href="#i-layers"/></svg>Мультиворонки</button>
+        <button type="button" data-action="open-modal" data-modal="modal-settings"><svg class="ic"><use href="#i-sliders"/></svg>Настройки</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet" id="sheet-quick" aria-hidden="true">
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet-panel" role="dialog" aria-modal="true" aria-label="Быстрое создание">
+      <span class="sheet-grip" aria-hidden="true"></span>
+      <p class="sheet-title">Создать</p>
+      <div class="quick-list">
+        <button type="button" data-action="open-modal" data-modal="modal-task"><span class="ql-ic"><svg class="ic"><use href="#i-tasks"/></svg></span><span><b>Задача</b><i>попадёт в KPI аналитики</i></span></button>
+        <button type="button" data-action="open-modal" data-modal="modal-operation"><span class="ql-ic"><svg class="ic"><use href="#i-wallet"/></svg></span><span><b>Операция</b><i>обновит график продаж</i></span></button>
+        <button type="button" data-action="open-modal" data-modal="modal-deal"><span class="ql-ic"><svg class="ic"><use href="#i-kanban"/></svg></span><span><b>Сделка</b><i>карточка на канбан-доске</i></span></button>
+        <button type="button" data-action="open-modal" data-modal="modal-client"><span class="ql-ic"><svg class="ic"><use href="#i-user"/></svg></span><span><b>Клиент</b><i>в базу текущей воронки</i></span></button>
+        <button type="button" data-action="open-modal" data-modal="modal-outreach"><span class="ql-ic"><svg class="ic"><use href="#i-send"/></svg></span><span><b>Рассылка</b><i>строка аутрич-таблицы</i></span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ МОДАЛЬНЫЕ ОКНА ═══ -->
+
+  <!-- Операция -->
+  <div class="modal" id="modal-operation" aria-hidden="true">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="op-title-h">
+      <header class="modal-head"><h2 id="op-title-h">Новая операция</h2><button class="icon-btn" type="button" data-close><svg class="ic"><use href="#i-x"/></svg></button></header>
+      <form id="form-operation" class="modal-body" novalidate>
+        <input type="hidden" name="id">
+        <div class="pill-radio-row">
+          <label class="pill-radio pill-radio--in"><input type="radio" name="type" value="income" checked><span><svg class="ic ic-s"><use href="#i-arr-up"/></svg>Доход</span></label>
+          <label class="pill-radio pill-radio--out"><input type="radio" name="type" value="expense"><span><svg class="ic ic-s"><use href="#i-arr-down"/></svg>Расход</span></label>
+        </div>
+        <div class="form-grid">
+          <label class="field"><span>Счёт</span>
+            <select name="account" id="op-account" class="select">
+              <option value="business">Бизнес</option>
+              <option value="personal">Личный счёт</option>
+              <option value="savings">Сбережения</option>
+            </select>
+          </label>
+          <label class="field"><span>Сумма, ₽ *</span><input type="number" name="amount" id="op-amount" class="input" min="0" step="0.01" placeholder="15000" required></label>
+          <label class="field"><span>Отправитель *</span><input type="text" name="sender" id="op-sender" class="input" placeholder="Кто платит" required></label>
+          <label class="field"><span>Получатель *</span><input type="text" name="recipient" id="op-recipient" class="input" placeholder="Кому" required></label>
+          <label class="field"><span>Дата *</span><input type="date" name="date" id="op-date" class="input" required></label>
+          <label class="field"><span>Категория</span>
+            <select name="category" id="op-category" class="select">
+              <option value="project">Проект</option><option value="prepay">Предоплата</option>
+              <option value="subscription">Подписка</option><option value="ads">Реклама</option>
+              <option value="tools">Инструменты</option><option value="tax">Налоги</option>
+              <option value="personal">Личное</option><option value="other">Прочее</option>
+            </select>
+          </label>
+          <label class="field field--full"><span>Клиент (связь с базой)</span><select name="clientId" id="op-client" class="select"><option value="">— без клиента —</option></select></label>
+          <label class="field field--full"><span>Примечание</span><textarea name="note" id="op-note" class="textarea" rows="2" placeholder="За что платёж, детали…"></textarea></label>
+        </div>
+        <footer class="modal-foot">
+          <button type="button" class="btn btn-ghost" data-close>Отмена</button>
+          <button type="submit" class="btn btn-primary"><svg class="ic ic-s"><use href="#i-check"/></svg>Сохранить</button>
+        </footer>
+      </form>
+    </div>
+  </div>
+
+  <!-- Задача -->
+  <div class="modal" id="modal-task" aria-hidden="true">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="task-title-h">
+      <header class="modal-head"><h2 id="task-title-h">Новая задача</h2><button class="icon-btn" type="button" data-close><svg class="ic"><use href="#i-x"/></svg></button></header>
+      <form id="form-task" class="modal-body" novalidate>
+        <input type="hidden" name="id">
+        <div class="form-grid">
+          <label class="field field--full"><span>Название *</span><input type="text" name="title" id="task-title" class="input" placeholder="Например: сверстать лендинг" required></label>
+          <label class="field field--full"><span>Описание</span><textarea name="description" id="task-description" class="textarea" rows="2" placeholder="Детали, ссылки, чек-лист…"></textarea></label>
+          <label class="field"><span>Дата *</span><input type="date" name="date" id="task-date" class="input" required></label>
+          <label class="field"><span>Время</span><input type="time" name="time" id="task-time" class="input"></label>
+          <label class="field"><span>Сложность</span>
+            <select name="complexity" id="task-complexity" class="select">
+              <option value="easy">Лёгкая</option><option value="medium" selected>Средняя</option><option value="hard">Сложная</option>
+            </select>
+          </label>
+          <label class="field"><span>Приоритет</span>
+            <select name="priority" id="task-priority" class="select">
+              <option value="low">Низкий</option><option value="medium" selected>Средний</option>
+              <option value="high">Высокий</option><option value="critical">Критический</option>
+            </select>
+          </label>
+          <label class="field field--full"><span>Клиент</span><select name="clientId" id="task-client" class="select"><option value="">— без клиента —</option></select></label>
+          <label class="check-line field--full"><input type="checkbox" name="done" id="task-done"><span>Задача уже выполнена</span></label>
+        </div>
+        <footer class="modal-foot">
+          <button type="button" class="btn btn-ghost" data-close>Отмена</button>
+          <button type="submit" class="btn btn-primary"><svg class="ic ic-s"><use href="#i-check"/></svg>Сохранить</button>
+        </footer>
+      </form>
+    </div>
+  </div>
+
+  <!-- Клиент -->
+  <div class="modal" id="modal-client" aria-hidden="true">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="cl-title-h">
+      <header class="modal-head"><h2 id="cl-title-h">Новый клиент</h2><button class="icon-btn" type="button" data-close><svg class="ic"><use href="#i-x"/></svg></button></header>
+      <form id="form-client" class="modal-body" novalidate>
+        <input type="hidden" name="id">
+        <div class="form-grid">
+          <label class="field field--full"><span>Имя *</span><input type="text" name="name" id="cl-name" class="input" placeholder="Имя и фамилия / компания" required></label>
+          <label class="field"><span>Телефон</span><input type="tel" name="phone" id="cl-phone" class="input" placeholder="+7 900 000-00-00"></label>
+          <label class="field"><span>Почта</span><input type="email" name="email" id="cl-email" class="input" placeholder="client@mail.com"></label>
+          <label class="field"><span>Telegram</span><input type="text" name="telegram" id="cl-telegram" class="input" placeholder="@username"></label>
+          <label class="field"><span>Город</span><input type="text" name="city" id="cl-city" class="input" placeholder="Москва"></label>
+          <label class="field"><span>Ниша</span><input type="text" name="niche" id="cl-niche" class="input" placeholder="Кофейня, IT, бьюти…"></label>
+          <label class="field"><span>Статус</span>
+            <select name="status" id="cl-status" class="select">
+              <option value="lead">Лид</option><option value="active" selected>Активный</option>
+              <option value="vip">VIP</option><option value="archive">Архив</option>
+            </select>
+          </label>
+          <label class="field field--full"><span>Источник</span>
+            <select name="source" id="cl-source" class="select">
+              <option value="outreach">Рассылка</option><option value="referral">Рекомендация</option>
+              <option value="social">Соцсети</option><option value="site">Сайт</option><option value="other">Другое</option>
+            </select>
+          </label>
+          <label class="field field--full"><span>Заметки</span><textarea name="notes" id="cl-notes" class="textarea" rows="2" placeholder="Контекст, предпочтения, договорённости…"></textarea></label>
+        </div>
+        <footer class="modal-foot">
+          <button type="button" class="btn btn-ghost" data-close>Отмена</button>
+          <button type="submit" class="btn btn-primary"><svg class="ic ic-s"><use href="#i-check"/></svg>Сохранить</button>
+        </footer>
+      </form>
+    </div>
+  </div>
+
+  <!-- Сделка -->
+  <div class="modal" id="modal-deal" aria-hidden="true">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="deal-title-h">
+      <header class="modal-head"><h2 id="deal-title-h">Новая сделка</h2><button class="icon-btn" type="button" data-close><svg class="ic"><use href="#i-x"/></svg></button></header>
+      <form id="form-deal" class="modal-body" novalidate>
+        <input type="hidden" name="id">
+        <div class="form-grid">
+          <label class="field field--full"><span>Название заказа *</span><input type="text" name="title" id="deal-form-title" class="input" placeholder="Лендинг для кофейни" required></label>
+          <label class="field field--full"><span>Клиент *</span>
+            <select name="clientId" id="deal-client" class="select" required>
+              <option value="">— выберите клиента —</option>
+              <option value="__new">＋ Создать нового клиента…</option>
+            </select>
+          </label>
+          <label class="field"><span>Услуга</span><input type="text" name="service" id="deal-service-input" class="input" placeholder="Website review, айдентика…"></label>
+          <label class="field"><span>Сумма, ₽</span><input type="number" name="amount" id="deal-amount-input" class="input" min="0" step="0.01" placeholder="95000"></label>
+          <label class="field"><span>Этап</span>
+            <select name="stage" id="deal-stage" class="select">
+              <option value="warmup" selected>Прогрев</option><option value="discussion">Обсуждение</option>
+              <option value="payment">Оплата</option><option value="development">Разработка</option><option value="completion">Завершение</option>
+            </select>
+          </label>
+          <label class="field"><span>Дата старта</span><input type="date" name="startDate" id="deal-start" class="input"></label>
+          <label class="field"><span>План, дней</span><input type="number" name="planDays" id="deal-plan" class="input" min="1" placeholder="14"></label>
+          <label class="field field--full"><span>Примечание</span><textarea name="note" id="deal-note-input" class="textarea" rows="2" placeholder="Договорённости, состав работ…"></textarea></label>
+        </div>
+        <footer class="modal-foot">
+          <button type="button" class="btn btn-ghost" data-close>Отмена</button>
+          <button type="submit" class="btn btn-primary"><svg class="ic ic-s"><use href="#i-check"/></svg>Сохранить</button>
+        </footer>
+      </form>
+    </div>
+  </div>
+
+  <!-- Воронка · выбор SVG-иконки и синего цвета -->
+  <div class="modal" id="modal-funnel" aria-hidden="true">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-dialog modal-dialog--sm" role="dialog" aria-modal="true" aria-labelledby="fn-title-h">
+      <header class="modal-head"><h2 id="fn-title-h">Новая воронка</h2><button class="icon-btn" type="button" data-close><svg class="ic"><use href="#i-x"/></svg></button></header>
+      <form id="form-funnel" class="modal-body" novalidate>
+        <input type="hidden" name="id">
+        <label class="field"><span>Название *</span><input type="text" name="name" id="fn-name" class="input" maxlength="24" placeholder="Дизайн" required></label>
+        <div class="field"><span>Иконка</span>
+          <div class="emoji-row icon-row">
+            <label class="emoji-radio icon-radio"><input type="radio" name="icon" value="i-pen" checked><span><svg class="ic"><use href="#i-pen"/></svg></span></label>
+            <label class="emoji-radio icon-radio"><input type="radio" name="icon" value="i-code"><span><svg class="ic"><use href="#i-code"/></svg></span></label>
+            <label class="emoji-radio icon-radio"><input type="radio" name="icon" value="i-megaphone"><span><svg class="ic"><use href="#i-megaphone"/></svg></span></label>
+            <label class="emoji-radio icon-radio"><input type="radio" name="icon" value="i-camera"><span><svg class="ic"><use href="#i-camera"/></svg></span></label>
+            <label class="emoji-radio icon-radio"><input type="radio" name="icon" value="i-edit"><span><svg class="ic"><use href="#i-edit"/></svg></span></label>
+            <label class="emoji-radio icon-radio"><input type="radio" name="icon" value="i-rocket"><span><svg class="ic"><use href="#i-rocket"/></svg></span></label>
+            <label class="emoji-radio icon-radio"><input type="radio" name="icon" value="i-sparkle"><span><svg class="ic"><use href="#i-sparkle"/></svg></span></label>
+            <label class="emoji-radio icon-radio"><input type="radio" name="icon" value="i-briefcase"><span><svg class="ic"><use href="#i-briefcase"/></svg></span></label>
+          </div>
+        </div>
+        <div class="field"><span>Цвет</span>
+          <div class="swatch-row">
+            <label class="swatch-radio"><input type="radio" name="color" value="blue" checked><span style="--sw:#1D35F5"></span></label>
+            <label class="swatch-radio"><input type="radio" name="color" value="navy"><span style="--sw:#12308F"></span></label>
+            <label class="swatch-radio"><input type="radio" name="color" value="sky"><span style="--sw:#0EA5E9"></span></label>
+            <label class="swatch-radio"><input type="radio" name="color" value="cyan"><span style="--sw:#0891B2"></span></label>
+            <label class="swatch-radio"><input type="radio" name="color" value="steel"><span style="--sw:#4A6FA5"></span></label>
+            <label class="swatch-radio"><input type="radio" name="color" value="teal"><span style="--sw:#0E7490"></span></label>
+          </div>
+        </div>
+        <label class="field"><span>Описание</span><input type="text" name="description" id="fn-description" class="input" placeholder="Ниша, фокус, заметка…"></label>
+        <footer class="modal-foot">
+          <button type="button" class="btn btn-ghost" data-close>Отмена</button>
+          <button type="submit" class="btn btn-primary"><svg class="ic ic-s"><use href="#i-check"/></svg>Создать</button>
+        </footer>
+      </form>
+    </div>
+  </div>
+
+  <!-- Настройка счетов -->
+  <div class="modal" id="modal-account" aria-hidden="true">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-dialog modal-dialog--sm" role="dialog" aria-modal="true" aria-labelledby="acc-title-h">
+      <header class="modal-head"><h2 id="acc-title-h">Настройка счёта</h2><button class="icon-btn" type="button" data-close><svg class="ic"><use href="#i-x"/></svg></button></header>
+      <form id="form-account" class="modal-body" novalidate>
+        <label class="field"><span>Счёт</span>
+          <select id="acc-target" name="target" class="select">
+            <option value="savings">Сбережения</option>
+            <option value="personal">Личные расходы</option>
+          </select>
+        </label>
+        <div id="account-goal-wrap">
+          <label class="field"><span>Цель накоплений, ₽</span><input type="number" id="acc-goal" name="goal" class="input" min="0" step="1000" placeholder="300000"></label>
+        </div>
+        <div id="account-limit-wrap" hidden>
+          <label class="field"><span>Лимит расходов в месяц, ₽</span><input type="number" id="acc-limit" name="limit" class="input" min="0" step="1000" placeholder="60000"></label>
+        </div>
+        <footer class="modal-foot">
+          <button type="button" class="btn btn-ghost" data-close>Отмена</button>
+          <button type="submit" class="btn btn-primary"><svg class="ic ic-s"><use href="#i-check"/></svg>Сохранить</button>
+        </footer>
+      </form>
+    </div>
+  </div>
+
+  <!-- Рассылка · 21 поле -->
+  <div class="modal" id="modal-outreach" aria-hidden="true">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-dialog modal-dialog--lg" role="dialog" aria-modal="true" aria-labelledby="out-title-h">
+      <header class="modal-head"><h2 id="out-title-h">Запись рассылки</h2><button class="icon-btn" type="button" data-close><svg class="ic"><use href="#i-x"/></svg></button></header>
+      <form id="form-outreach" class="modal-body" novalidate>
+        <input type="hidden" name="id">
+
+        <fieldset class="form-set"><legend><svg class="ic ic-s"><use href="#i-briefcase"/></svg> Бизнес</legend>
+          <div class="form-grid">
+            <label class="field"><span>Название бизнеса *</span><input type="text" name="business" id="out-business" class="input" placeholder="Кофейня «Точка»" required></label>
+            <label class="field"><span>Ниша</span><input type="text" name="niche" id="out-niche" class="input" placeholder="HoReCa"></label>
+            <label class="field"><span>Город</span><input type="text" name="city" id="out-city" class="input" placeholder="Санкт-Петербург"></label>
+            <label class="field"><span>Ссылка</span><input type="url" name="link" id="out-link" class="input" placeholder="https://instagram.com/…"></label>
+            <label class="field"><span>Владелец</span><input type="text" name="owner" id="out-owner" class="input" placeholder="Имя ЛПР"></label>
+          </div>
+        </fieldset>
+
+        <fieldset class="form-set"><legend><svg class="ic ic-s"><use href="#i-send"/></svg> Касание</legend>
+          <div class="form-grid">
+            <label class="field"><span>Дата касания</span><input type="date" name="date" id="out-date" class="input"></label>
+            <label class="field"><span>Канал</span>
+              <select name="channel" id="out-channel" class="select">
+                <option value="telegram">Telegram</option><option value="email">Email</option>
+                <option value="instagram">Instagram</option><option value="linkedin">LinkedIn</option><option value="other">Другое</option>
+              </select>
+            </label>
+            <label class="field"><span>Дата ответа</span><input type="date" name="replyDate" id="out-reply-date" class="input"></label>
+          </div>
+        </fieldset>
+
+        <fieldset class="form-set"><legend><svg class="ic ic-s"><use href="#i-search"/></svg> Профиль</legend>
+          <div class="form-grid">
+            <label class="field"><span>Состояние профиля</span>
+              <select name="profileState" id="out-profile" class="select">
+                <option value="great">Отличное</option><option value="good">Хорошее</option>
+                <option value="average" selected>Среднее</option><option value="weak">Слабое</option><option value="empty">Пустое</option>
+              </select>
+            </label>
+            <label class="field"><span>Потенциал</span>
+              <select name="potential" id="out-potential" class="select">
+                <option value="high">Высокий</option><option value="medium" selected>Средний</option><option value="low">Низкий</option>
+              </select>
+            </label>
+            <label class="field field--full"><span>Что улучшить</span><input type="text" name="improve" id="out-improve" class="input" placeholder="Визуал ленты, шапка, сайт…"></label>
+          </div>
+        </fieldset>
+
+        <fieldset class="form-set"><legend><svg class="ic ic-s"><use href="#i-zap"/></svg> Оффер</legend>
+          <div class="form-grid">
+            <label class="field field--full"><span>Оффер</span><textarea name="offer" id="out-offer" class="textarea" rows="2" placeholder="Что предлагаем конкретному бизнесу…"></textarea></label>
+            <label class="field"><span>Зацепка</span><input type="text" name="hook" id="out-hook" class="input" placeholder="Персональный комплимент/факт"></label>
+            <label class="field"><span>Концепция</span><input type="text" name="concept" id="out-concept" class="input" placeholder="Идея визуального решения"></label>
+            <label class="field"><span>Стоимость, ₽</span><input type="number" name="price" id="out-price" class="input" min="0" placeholder="45000"></label>
+          </div>
+        </fieldset>
+
+        <fieldset class="form-set"><legend><svg class="ic ic-s"><use href="#i-chart"/></svg> Статус и результат</legend>
+          <div class="form-grid">
+            <label class="field"><span>Статус</span>
+              <select name="status" id="out-status" class="select">
+                <option value="draft" selected>Черновик</option><option value="sent">Отправлено</option>
+                <option value="replied">Ответил</option><option value="interested">Интерес</option>
+                <option value="rejected">Отказ</option><option value="client">Клиент</option>
+              </select>
+            </label>
+            <label class="field"><span>Интерес</span>
+              <select name="interest" id="out-interest" class="select">
+                <option value="hot">Горячий</option><option value="warm">Тёплый</option>
+                <option value="cold">Холодный</option><option value="none" selected>Нет</option>
+              </select>
+            </label>
+            <label class="field"><span>Реакция</span><input type="text" name="reaction" id="out-reaction" class="input" placeholder="Что ответили"></label>
+            <label class="field"><span>Следующий шаг</span><input type="text" name="nextStep" id="out-next" class="input" placeholder="Созвон в четверг…"></label>
+            <label class="field field--full"><span>Результат</span><input type="text" name="result" id="out-result" class="input" placeholder="Итог касания"></label>
+            <label class="field field--full"><span>Комментарий</span><textarea name="comment" id="out-comment" class="textarea" rows="2" placeholder="Любые заметки…"></textarea></label>
+          </div>
+        </fieldset>
+
+        <footer class="modal-foot">
+          <button type="button" class="btn btn-ghost" data-close>Отмена</button>
+          <button type="submit" class="btn btn-primary"><svg class="ic ic-s"><use href="#i-check"/></svg>Сохранить запись</button>
+        </footer>
+      </form>
+    </div>
+  </div>
+
+  <!-- Глобальный поиск -->
+  <div class="modal modal--top" id="modal-search" aria-hidden="true">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-dialog modal-dialog--search" role="dialog" aria-modal="true" aria-label="Глобальный поиск">
+      <div class="search-bar">
+        <svg class="ic"><use href="#i-search"/></svg>
+        <input type="search" id="global-search-input" placeholder="Клиенты, сделки, задачи, операции, рассылки…" autocomplete="off">
+        <kbd>Esc</kbd>
+      </div>
+      <div class="search-results search-results--global" id="global-search-results"></div>
+    </div>
+  </div>
+
+  <!-- Настройки · переключатель темы + данные -->
+  <div class="modal" id="modal-settings" aria-hidden="true">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-dialog modal-dialog--sm" role="dialog" aria-modal="true" aria-labelledby="set-title-h">
+      <header class="modal-head"><h2 id="set-title-h">Настройки и данные</h2><button class="icon-btn" type="button" data-close><svg class="ic"><use href="#i-x"/></svg></button></header>
+      <div class="modal-body settings-body">
+        <!-- Переключатель Dark/Light · состояние синхронизируется из localStorage -->
+        <div class="theme-row">
+          <span class="theme-row-text"><b>Тёмная тема</b><i>Глубокий синий интерфейс для работы вечером</i></span>
+          <label class="theme-switch" for="theme-toggle">
+            <input type="checkbox" id="theme-toggle" role="switch" aria-label="Тёмная тема">
+            <span class="theme-track">
+              <span class="theme-thumb">
+                <svg class="ic theme-ic-sun"><use href="#i-sun"/></svg>
+                <svg class="ic theme-ic-moon"><use href="#i-moon"/></svg>
+              </span>
+            </span>
+          </label>
+        </div>
+
+        <p class="storage-info" id="storage-info">—</p>
+        <button class="btn btn-soft btn-block" type="button" id="btn-export"><svg class="ic ic-s"><use href="#i-download"/></svg>Экспорт JSON</button>
+        <label class="btn btn-soft btn-block btn-file" for="file-import"><svg class="ic ic-s"><use href="#i-upload"/></svg>Импорт JSON<input type="file" id="file-import" accept=".json,application/json" hidden></label>
+        <button class="btn btn-danger-ghost btn-block" type="button" id="btn-wipe"><svg class="ic ic-s"><use href="#i-trash"/></svg>Стереть все данные</button>
+        <p class="settings-note">fr. CRM v1.2 · слой данных изолирован (getData / saveData) и готов к замене на Firebase API.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Подтверждение -->
+  <div class="modal" id="modal-confirm" aria-hidden="true">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-dialog modal-dialog--xs" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
+      <div class="confirm-body">
+        <span class="confirm-ic"><svg class="ic"><use href="#i-alert"/></svg></span>
+        <h2 id="confirm-title">Удалить?</h2>
+        <p id="confirm-text">Действие нельзя отменить.</p>
+        <div class="confirm-actions">
+          <button class="btn btn-ghost" type="button" data-close>Отмена</button>
+          <button class="btn btn-danger" type="button" id="confirm-ok">Удалить</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Тосты -->
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <!-- Шаблоны -->
+  <template id="tpl-empty">
+    <div class="empty">
+      <span class="empty-ic"><svg class="ic"><use href="#i-inbox"/></svg></span>
+      <p class="empty-title"></p>
+      <p class="empty-text"></p>
+      <button class="btn btn-soft btn-sm empty-btn" type="button"></button>
+    </div>
+  </template>
+
+  <template id="tpl-toast">
+    <div class="toast">
+      <svg class="ic ic-s toast-ic"><use href="#i-check"/></svg>
+      <span class="toast-msg"></span>
+      <button class="toast-undo" type="button" hidden><svg class="ic ic-xs"><use href="#i-undo"/></svg>Вернуть</button>
+    </div>
+  </template>
+
+  <template id="tpl-notif">
+    <button class="notif-item" type="button">
+      <span class="notif-ic"></span>
+      <span class="notif-text"><b></b><i></i></span>
+      <span class="notif-time"></span>
+    </button>
+  </template>
+
+</body>
+</html>
