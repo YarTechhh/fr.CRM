@@ -1,11 +1,12 @@
 /* ═══════════════════════════════════════════════════════════════════
-   fr. CRM · style.css · v1.1
-   ИЗМЕНЕНО: fintech-палитра (синий/голубой, без фиолетового),
-   сине-голубые карточки счетов, push-down поиск, живые точки карусели,
-   SVG-иконки вместо эмодзи, адаптив mobile-first
+   fr. CRM · style.css · v1.3 (полный файл)
+   Fintech-палитра: благородный синий + голубой, без фиолетового.
+   Полосатые сине-голубые карточки счетов · push-down поиск ·
+   кликабельные точки карусели · SVG-иконки · тёмная тема ·
+   mobile-first адаптив · плавные анимации.
    ═══════════════════════════════════════════════════════════════════ */
 
-/* ─── 1. ТОКЕНЫ · ИЗМЕНЕНО: убран фиолетовый, добавлены sky/navy/steel/teal ─── */
+/* ─── 1. ТОКЕНЫ ДИЗАЙН-СИСТЕМЫ ─── */
 :root {
   /* Брендовая синяя семья */
   --blue-700: #1428C8;
@@ -17,7 +18,7 @@
   --blue-100: #E4EAFF;
   --blue-50:  #F0F3FF;
 
-  /* Голубая fintech-семья (замена фиолетовых акцентов) */
+  /* Голубая fintech-семья */
   --navy:      #12308F;
   --sky:       #0EA5E9;
   --sky-700:   #0369A1;
@@ -27,7 +28,7 @@
   --steel:     #4A6FA5;
   --teal:      #0E7490;
 
-  /* Семантика (доход/расход/приоритеты остаются читаемыми) */
+  /* Семантика */
   --success:      #0E9F6E;
   --success-tint: #DFF5EC;
   --warning:      #D97706;
@@ -36,7 +37,7 @@
   --danger-tint:  #FDE4EA;
   --orange:       #EA580C;
 
-  /* Нейтральные */
+  /* Нейтральные (холодные) */
   --ink:       #0E1424;
   --ink-2:     #3E4A66;
   --muted:     #7A86A3;
@@ -47,21 +48,23 @@
   --surface-3: #ECEFF7;
   --scrim:     rgba(10, 14, 32, .46);
 
-  /* Градиенты · ИЗМЕНЕНО: только синий → голубой */
+  /* Градиенты */
   --grad-brand: linear-gradient(135deg, #1428C8 0%, #1D35F5 48%, #0EA5E9 100%);
   --grad-in:    linear-gradient(180deg, #34D399, #0E9F6E);
   --grad-out:   linear-gradient(180deg, #FB7185, #E11D48);
 
-  /* Полосатые поверхности счетов · ИЗМЕНЕНО: единая сине-голубая гамма */
+  /* Полосатые поверхности счетов — единая сине-голубая гамма */
   --stripes-blue: linear-gradient(105deg, #D7E3FF 0%, #EAF1FF 30%, #CFE9FF 60%, #DFF6FB 85%, #E4EAFF 100%);
   --stripes-sky:  linear-gradient(105deg, #CFE9FF 0%, #E0F2FE 35%, #D7E3FF 70%, #EAF1FF 100%);
   --stripes-ice:  linear-gradient(105deg, #EAF1FF 0%, #F0F7FF 30%, #DFF6FB 65%, #CFE9FF 100%);
 
-  /* Тени / радиусы / motion */
+  /* Тени */
   --shadow-1: 0 1px 2px rgba(16,24,64,.05), 0 8px 24px -14px rgba(16,24,64,.14);
   --shadow-2: 0 2px 6px rgba(16,24,64,.06), 0 20px 44px -18px rgba(16,24,64,.22);
   --shadow-blue: 0 10px 24px -10px rgba(29,53,245,.55);
   --shadow-red:  0 10px 24px -10px rgba(225,29,72,.5);
+
+  /* Радиусы / motion / метрики */
   --r-lg: 24px; --r-md: 18px; --r-sm: 12px; --r-pill: 999px;
   --ease: cubic-bezier(.22, 1, .36, 1);
   --ease-spring: cubic-bezier(.34, 1.4, .44, 1);
@@ -105,11 +108,12 @@ a { color: var(--blue-600); }
 }
 .txt-danger { color: var(--danger) !important; }
 
+/* Иконки спрайта */
 .ic { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ic-s { width: 16px; height: 16px; }
 .ic-xs { width: 13px; height: 13px; }
 
-/* ─── 3. ФОН · ИЗМЕНЕНО: аврора без фиолетового ─── */
+/* ─── 3. ЖИВОЙ ФОН ─── */
 .bg-aurora { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
 .orb { position: absolute; width: 52vmax; height: 52vmax; border-radius: 50%; filter: blur(72px); }
 .orb--blue { top: -18%; left: -12%; background: radial-gradient(circle, rgba(29,53,245,.20), transparent 65%); animation: drift 26s ease-in-out infinite alternate; }
@@ -121,7 +125,7 @@ a { color: var(--blue-600); }
 }
 @keyframes drift { from { transform: translate(0,0) scale(1); } to { transform: translate(6vmax,4vmax) scale(1.12); } }
 
-/* ─── 4. КНОПКИ / ЧИПЫ / БЕЙДЖИ ─── */
+/* ─── 4. КНОПКИ / ЧИПЫ / БЕЙДЖИ / АВАТАРЫ ─── */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   border: 0; cursor: pointer; font-weight: 700; font-size: 13.5px;
@@ -209,7 +213,7 @@ a { color: var(--blue-600); }
 .badge--archive { background: var(--surface-3); color: var(--muted); }
 .badge--draft { background: var(--surface-3); color: var(--muted); }
 .badge--sent { background: var(--blue-100); color: var(--blue-700); }
-.badge--replied { background: var(--sky-tint); color: var(--sky-700); }   /* было фиолетовым */
+.badge--replied { background: var(--sky-tint); color: var(--sky-700); }
 .badge--interested { background: var(--success-tint); color: var(--success); }
 .badge--rejected { background: var(--danger-tint); color: var(--danger); }
 .badge--client { background: var(--ink); color: #fff; }
@@ -226,7 +230,7 @@ a { color: var(--blue-600); }
 
 kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; }
 
-/* ─── 5. ОБОЛОЧКА ─── */
+/* ─── 5. ОБОЛОЧКА: SIDEBAR / TOPBAR / BOTTOM NAV ─── */
 .app { position: relative; z-index: 1; min-height: 100dvh; }
 .sidebar { display: none; }
 .main { min-width: 0; }
@@ -254,7 +258,6 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
 }
 .funnel-chip:hover { border-color: var(--blue-300); transform: translateY(-1px); }
 .funnel-chip:active { transform: scale(.96); }
-/* ИЗМЕНЕНО: иконка воронки вместо эмодзи */
 .funnel-chip-icon { display: grid; place-items: center; color: var(--blue-600); }
 .funnel-chip-icon .ic { width: 16px; height: 16px; }
 .funnel-chip-name { font-size: 13px; font-weight: 800; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -301,7 +304,7 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
 .bn-fab:active { transform: scale(.9); }
 .bn-fab:active .ic { transform: rotate(90deg); }
 
-/* ─── 6. ОБЩИЕ ЭЛЕМЕНТЫ ─── */
+/* ─── 6. ОБЩИЕ ЭЛЕМЕНТЫ ЭКРАНОВ ─── */
 .screen-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
 .screen-head h1 { font-size: clamp(1.45rem, 4vw, 1.9rem); font-weight: 800; letter-spacing: -.02em; }
 .screen-sub { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
@@ -321,7 +324,7 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
 .mini-ic--in { background: var(--success-tint); color: var(--success); }
 .mini-ic--out { background: var(--danger-tint); color: var(--danger); }
 .mini-ic--blue { background: var(--blue-100); color: var(--blue-600); }
-.mini-ic--sky { background: var(--sky-tint); color: var(--sky-700); }   /* замена violet */
+.mini-ic--sky { background: var(--sky-tint); color: var(--sky-700); }
 
 .inline-search {
   display: inline-flex; align-items: center; gap: 7px;
@@ -354,7 +357,7 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
 .swipe-hint .ic { color: var(--blue-400); }
 .limit-hint { color: var(--warning); font-size: 13px; font-weight: 700; margin-top: 12px; }
 
-/* Полосатые поверхности · ИЗМЕНЕНО: все варианты сине-голубые */
+/* Полосатые поверхности */
 .striped {
   position: relative; isolation: isolate;
   border: 1px solid rgba(255,255,255,.85);
@@ -365,7 +368,7 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
 .striped--sky  { background-image: repeating-linear-gradient(90deg, rgba(255,255,255,.5) 0 2px, rgba(255,255,255,0) 2px 7px), var(--stripes-sky); }
 .striped--ice  { background-image: repeating-linear-gradient(90deg, rgba(255,255,255,.5) 0 2px, rgba(255,255,255,0) 2px 7px), var(--stripes-ice); }
 
-/* ─── 7. ОНБОРДИНГ · ИЗМЕНЕНО: иконки функций, одна CTA ─── */
+/* ─── 7. ОНБОРДИНГ ─── */
 .onboarding > * { animation: rise .55s var(--ease) both; }
 .onboarding > *:nth-child(2) { animation-delay: .12s; }
 .onboarding > *:nth-child(3) { animation-delay: .2s; }
@@ -388,7 +391,6 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
   transition: transform .25s var(--ease), box-shadow .25s, border-color .25s;
 }
 .feature-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-2); border-color: var(--blue-200); }
-/* ИЗМЕНЕНО: SVG-иконка вместо эмодзи */
 .feature-ic { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 15px; background: var(--blue-50); color: var(--blue-600); margin-bottom: 12px; }
 .feature-ic .ic { width: 24px; height: 24px; }
 .feature-card h3 { font-size: 15.5px; font-weight: 800; margin-bottom: 5px; }
@@ -409,7 +411,7 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
 .dash-sub { font-size: 13px; color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 7px; }
 .dash-sub .ic { color: var(--blue-600); }
 
-/* ИЗМЕНЕНО: поиск push-down — результаты в потоке, сдвигают контент вниз */
+/* Поиск push-down: результаты в потоке, сдвигают контент вниз */
 .home-search { margin-bottom: 16px; }
 .home-search-bar {
   display: flex; align-items: center; gap: 10px;
@@ -448,7 +450,7 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
 .stat-chip-ic { display: grid; place-items: center; color: var(--blue-600); }
 .stat-chip-ic .ic { width: 15px; height: 15px; }
 
-/* ИЗМЕНЕНО: кликабельные точки карусели */
+/* Кликабельные точки карусели */
 .carousel-dots { display: flex; gap: 6px; margin-left: auto; align-items: center; }
 .carousel-dot {
   width: 7px; height: 7px; border-radius: var(--r-pill); border: 0; padding: 0;
@@ -486,7 +488,7 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
 .tl-item { display: grid; grid-template-columns: 50px 14px 1fr; gap: 10px; align-items: start; padding: 10px 0; animation: rise .4s var(--ease) both; }
 .tl-time { font-size: 12px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; padding-top: 2px; }
 .tl-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; background: var(--blue-500); box-shadow: 0 0 0 4px var(--blue-100); }
-.tl-item--task .tl-dot { background: var(--sky); box-shadow: 0 0 0 4px var(--sky-tint); }   /* было фиолетовым */
+.tl-item--task .tl-dot { background: var(--sky); box-shadow: 0 0 0 4px var(--sky-tint); }
 .tl-item--pay .tl-dot { background: var(--success); box-shadow: 0 0 0 4px var(--success-tint); }
 .tl-title { font-size: 13.5px; font-weight: 700; }
 .tl-meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
@@ -496,7 +498,6 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
 .now-line::after { content: ""; flex: 1; height: 2px; border-radius: 2px; background: var(--danger); opacity: .65; }
 @keyframes pulseRed { 0%,100% { box-shadow: 0 0 0 0 rgba(225,29,72,.35); } 50% { box-shadow: 0 0 0 6px rgba(225,29,72,0); } }
 
-/* ИЗМЕНЕНО: SVG в быстрых действиях */
 .quick-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .quick-btn {
   display: flex; flex-direction: column; align-items: center; gap: 7px;
@@ -529,6 +530,7 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
 .ops-card { padding: 18px; }
 .ops-card .section-head .inline-search { margin-left: auto; }
 
+/* Таблицы */
 .table-wrap { overflow-x: auto; }
 .table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .table th { text-align: left; padding: 10px 12px; font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -555,15 +557,6 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
 .notes-cell { max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12.5px; }
 .link-a { display: inline-flex; align-items: center; gap: 4px; color: var(--blue-600); font-weight: 700; text-decoration: none; }
 .link-a:hover { text-decoration: underline; }
-
-.table-wrap--hscroll { overflow-x: auto; padding-bottom: 6px; }
-.table--scroll { min-width: 2150px; font-size: 12.5px; }
-.table--scroll td { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.table--scroll .th-sticky, .table--scroll .td-sticky {
-  position: sticky; left: 0; z-index: 2; background: var(--surface);
-  box-shadow: 10px 0 14px -12px rgba(16,24,64,.25); font-weight: 800;
-}
-.table--scroll tbody tr:hover .td-sticky { background: #F6F8FE; }
 
 /* ─── 10. ЗАДАЧИ ─── */
 .calendar-card { padding: 14px; margin-bottom: 4px; }
@@ -682,7 +675,7 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
 .report-text p:last-child { border-bottom: 0; }
 .report-text b { color: var(--ink); font-weight: 800; }
 
-/* ─── 12. МУЛЬТИВОРОНКИ · ИЗМЕНЕНО: иконки воронок ─── */
+/* ─── 12. МУЛЬТИВОРОНКИ ─── */
 .funnels-grid { display: grid; gap: 14px; }
 .funnel-card {
   background: var(--surface); border: 1px solid var(--line);
@@ -712,7 +705,7 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
 .funnel-create-card span { display: grid; justify-items: center; gap: 10px; }
 .funnel-create-card .ic { width: 30px; height: 30px; }
 
-/* ─── 13. КАНБАН · ИЗМЕНЕНО: этапы без фиолетового ─── */
+/* ─── 13. КАНБАН ─── */
 .board-wrap { margin: 0 -16px; padding: 0 16px; }
 .board { display: grid; grid-auto-flow: column; grid-auto-columns: min(80vw, 292px); gap: 12px; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 10px; }
 .kanban-col {
@@ -752,23 +745,58 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
 .dc-top { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
 .dc-client { border: 0; background: transparent; color: var(--blue-600); font-size: 11.5px; font-weight: 800; cursor: pointer; padding: 0; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dc-client:hover { text-decoration: underline; }
+.dc-client--none { color: var(--muted); font-weight: 700; cursor: default; }
+.dc-client--none:hover { text-decoration: none; }
 .dc-grip { margin-left: auto; color: #C3CCE0; }
 .dc-title { font-size: 13.5px; font-weight: 800; line-height: 1.35; }
-.dc-bottom { display: flex; align-items: center; gap: 8px; margin-top: 9px; }
+.dc-bottom { display: flex; align-items: center; gap: 8px; margin-top: 9px; flex-wrap: wrap; row-gap: 6px; }
 .dc-amount { font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .dc-days { font-size: 10.5px; color: var(--muted); font-weight: 700; }
 .dc-paid { background: var(--success-tint); color: var(--success); font-size: 9.5px; font-weight: 800; padding: 2px 7px; border-radius: var(--r-pill); }
-.dc-next { margin-left: auto; width: 26px; height: 26px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--blue-50); color: var(--blue-600); cursor: pointer; transition: all .2s var(--ease); }
+.dc-nav { display: flex; gap: 6px; margin-left: auto; }
+.dc-nav .dc-next { margin-left: 0; }
+.dc-prev {
+  width: 26px; height: 26px; border: 0; border-radius: 50%;
+  display: grid; place-items: center; cursor: pointer;
+  background: var(--surface-3); color: var(--muted);
+  transition: all .2s var(--ease);
+}
+.dc-prev:hover { background: var(--ink); color: #fff; transform: translateX(-2px); }
+.dc-prev .ic { width: 14px; height: 14px; }
+.dc-next { width: 26px; height: 26px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--blue-50); color: var(--blue-600); cursor: pointer; transition: all .2s var(--ease); }
 .dc-next:hover { background: var(--blue-600); color: #fff; transform: translateX(2px); }
 .dc-next .ic { width: 14px; height: 14px; }
+
 .completed-panel { margin-top: 16px; }
+.completed-panel .section-head { flex-wrap: wrap; }
+#completed-sum { font-variant-numeric: tabular-nums; font-weight: 800; }
 .completed-item { display: flex; align-items: center; gap: 12px; padding: 12px 4px; border-bottom: 1px solid var(--line); animation: rise .35s var(--ease) both; }
 .completed-item:last-child { border-bottom: 0; }
 .ci-text { flex: 1; min-width: 0; }
 .ci-text b { display: block; font-size: 13.5px; font-weight: 800; }
 .ci-text i { font-style: normal; font-size: 11.5px; color: var(--muted); }
 
-/* ─── 14. ОВЕРЛЕИ ─── */
+/* ─── 14. РАССЫЛКИ ─── */
+.table-wrap--hscroll { overflow-x: auto; padding-bottom: 6px; }
+.table--scroll { min-width: 2150px; font-size: 12.5px; }
+.table--scroll td { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.table--scroll .th-sticky, .table--scroll .td-sticky {
+  position: sticky; left: 0; z-index: 2; background: var(--surface);
+  box-shadow: 10px 0 14px -12px rgba(16,24,64,.25); font-weight: 800;
+}
+.table--scroll tbody tr:hover .td-sticky { background: #F6F8FE; }
+/* Подсказка — футер карточки, строго внутри плашки */
+.swipe-hint--table {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  margin: 14px -20px -20px; padding: 12px 20px;
+  border-top: 1px solid var(--line); background: var(--surface-2);
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+  color: var(--muted); font-size: 11px; font-weight: 600;
+}
+.swipe-hint--table .ic { color: var(--blue-400); }
+#outreach-empty:not(:empty) + .swipe-hint--table { display: none; }
+
+/* ─── 15. POPOVER / DRAWER / SHEET / MODAL ─── */
 .popover {
   position: fixed; z-index: 70; width: 264px;
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md);
@@ -851,6 +879,7 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
 .modal--top .modal-dialog { margin-top: 9vh; border-radius: 20px; width: calc(100% - 24px); transform: translateY(-16px) scale(.97); opacity: 0; }
 .modal--top.is-open .modal-dialog { transform: none; opacity: 1; }
 
+/* ─── 16. ФОРМЫ ─── */
 .form-grid { display: grid; gap: 12px; grid-template-columns: 1fr; }
 .field span { display: block; font-size: 11.5px; font-weight: 800; color: var(--muted); margin-bottom: 6px; letter-spacing: .02em; }
 .field { margin-bottom: 2px; }
@@ -873,7 +902,6 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
 .pill-radio--out input:checked + span { background: var(--danger-tint); border-color: var(--danger); color: var(--danger); }
 .pill-radio input:focus-visible + span, .emoji-radio input:focus-visible + span, .swatch-radio input:focus-visible + span { outline: 2px solid var(--blue-500); outline-offset: 2px; }
 
-/* ИЗМЕНЕНО: выбор иконки воронки (SVG) вместо эмодзи */
 .emoji-row, .swatch-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .emoji-radio { position: relative; }
 .emoji-radio span { display: grid; place-items: center; width: 41px; height: 41px; border-radius: 13px; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink-2); cursor: pointer; transition: all .2s var(--ease); }
@@ -883,6 +911,7 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
 .swatch-radio span { display: block; width: 28px; height: 28px; border-radius: 50%; background: var(--sw); cursor: pointer; box-shadow: inset 0 0 0 2px rgba(255,255,255,.55); transition: all .2s var(--ease); }
 .swatch-radio input:checked + span { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5.5px var(--sw); transform: scale(1.05); }
 
+/* ─── 17. НАСТРОЙКИ / ПОИСК / CONFIRM ─── */
 .settings-body { display: grid; gap: 10px; }
 .storage-info { background: var(--surface-2); border-radius: 12px; padding: 11px 13px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .settings-note { font-size: 11px; color: var(--muted); text-align: center; line-height: 1.5; }
@@ -897,6 +926,37 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
 .search-bar { display: flex; align-items: center; gap: 10px; padding: 15px 16px; border-bottom: 1px solid var(--line); color: var(--muted); }
 .search-bar input { flex: 1; border: 0; outline: none; font-size: 15px; font-weight: 600; color: var(--ink); background: transparent; min-width: 0; }
 
+/* Переключатель темы */
+.theme-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  background: var(--surface-2); border: 1px solid var(--line);
+  border-radius: 16px; padding: 13px 15px;
+}
+.theme-row-text b { display: block; font-size: 13.5px; font-weight: 800; color: var(--ink); }
+.theme-row-text i { font-style: normal; font-size: 11.5px; color: var(--muted); }
+.theme-switch { position: relative; flex: none; cursor: pointer; }
+.theme-switch input { position: absolute; opacity: 0; pointer-events: none; }
+.theme-track {
+  display: block; width: 58px; height: 32px; border-radius: var(--r-pill);
+  background: var(--surface-3); border: 1.5px solid var(--line);
+  transition: background .3s var(--ease), border-color .3s;
+}
+.theme-thumb {
+  position: absolute; top: 4px; left: 4px; width: 24px; height: 24px;
+  border-radius: 50%; background: var(--surface); color: var(--warning);
+  display: grid; place-items: center;
+  box-shadow: 0 2px 8px -2px rgba(16,24,64,.35);
+  transition: transform .32s var(--ease-spring), background .3s, color .3s;
+}
+.theme-thumb .ic { width: 13px; height: 13px; }
+.theme-ic-moon { display: none; }
+.theme-switch input:checked + .theme-track { background: var(--grad-brand); border-color: transparent; }
+.theme-switch input:checked + .theme-track .theme-thumb { transform: translateX(26px); background: var(--ink); color: var(--blue-200); }
+.theme-switch input:checked + .theme-track .theme-ic-sun { display: none; }
+.theme-switch input:checked + .theme-track .theme-ic-moon { display: block; }
+.theme-switch input:focus-visible + .theme-track { outline: 2px solid var(--blue-500); outline-offset: 2px; }
+
+/* ─── 18. DRAWER КЛИЕНТА / СДЕЛКИ ─── */
 .client-hero { display: flex; align-items: center; gap: 13px; border-radius: 20px; padding: 16px; }
 .client-hero-text { flex: 1; min-width: 0; }
 .client-hero h3 { font-size: 17px; font-weight: 800; }
@@ -927,6 +987,8 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
 .deal-title { font-size: 20px; font-weight: 800; letter-spacing: -.015em; }
 .deal-client-link { display: inline-flex; align-items: center; gap: 6px; border: 0; cursor: pointer; background: var(--blue-50); color: var(--blue-600); font-size: 12.5px; font-weight: 800; padding: 6px 13px; border-radius: var(--r-pill); margin: 8px 0 10px; transition: background .2s; }
 .deal-client-link:hover { background: var(--blue-100); }
+.deal-client-link:disabled { background: var(--surface-2); color: var(--muted); cursor: default; opacity: .8; }
+.deal-client-link:disabled:hover { background: var(--surface-2); }
 .stage-stepper { display: flex; flex-direction: column; gap: 2px; margin: 14px 0; }
 .stage-stepper button { position: relative; display: flex; align-items: center; gap: 11px; border: 0; background: transparent; padding: 8px 4px; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; text-align: left; transition: color .2s; }
 .stage-stepper button i { width: 12px; height: 12px; flex: none; border-radius: 50%; border: 2px solid #C9D2E8; background: #fff; transition: all .25s var(--ease); }
@@ -944,6 +1006,7 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
 .deal-note { font-size: 12.5px; color: var(--ink-2); background: var(--surface-2); border-radius: 12px; padding: 10px 13px; margin: 10px 0; }
 .deal-actions { display: grid; gap: 8px; margin-top: 14px; }
 
+/* ─── 19. УВЕДОМЛЕНИЯ / EMPTY / ТОСТЫ ─── */
 .notif-item { display: grid; grid-template-columns: 38px 1fr auto; gap: 11px; align-items: center; width: 100%; text-align: left; border: 0; background: transparent; padding: 12px 10px; border-radius: 14px; cursor: pointer; transition: background .18s; }
 .notif-item:hover { background: var(--surface-2); }
 .notif-item.is-unread { background: var(--blue-50); }
@@ -976,14 +1039,14 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
 .toast-undo { display: inline-flex; align-items: center; gap: 5px; border: 0; background: rgba(255,255,255,.15); color: #fff; font-size: 12px; font-weight: 800; padding: 5px 11px; border-radius: var(--r-pill); cursor: pointer; transition: background .2s; }
 .toast-undo:hover { background: rgba(255,255,255,.28); }
 
-/* ─── 15. KEYFRAMES ─── */
+/* ─── 20. KEYFRAMES ─── */
 @keyframes fadeIn { from { opacity: 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @keyframes popIn { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: scale(1); } }
 @keyframes toastIn { from { opacity: 0; transform: translateY(18px) scale(.95); } }
 @keyframes toastOut { to { opacity: 0; transform: translateY(10px) scale(.95); } }
 
-/* ─── 16. АДАПТИВ ─── */
+/* ─── 21. АДАПТИВ ─── */
 @media (min-width: 560px) {
   .form-grid { grid-template-columns: 1fr 1fr; }
   .onb-grid { grid-template-columns: repeat(2, 1fr); }
@@ -1093,70 +1156,7 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
   .funnels-grid { grid-template-columns: repeat(3, 1fr); }
 }
 
-/* ─── 17. REDUCED MOTION ─── */
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: .01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: .01ms !important;
-    scroll-behavior: auto !important;
-  }
-}
-/* ═══════════════════════════════════════════════════════════════════
-   fr. CRM · UPDATE BLOCK · v1.2
-   Задача 2: подсказка горизонтального скролла — ВНУТРИ карточки.
-   Задача 3: переключатель темы + тёмная палитра [data-theme="dark"].
-   Существующие стили не меняются — блок работает через каскад.
-   ═══════════════════════════════════════════════════════════════════ */
-
-/* ─── ЗАДАЧА 2 · подсказка как футер карточки таблицы ───
-   В index.html элемент .swipe-hint--table перенесён внутрь <section class="card">
-   (см. фрагмент ниже). Отрицательные margins kompensируют padding карточки,
-   поэтому подсказка лежит строго внутри плашки, на всю её ширину. */
-.swipe-hint--table {
-  display: flex; align-items: center; justify-content: center; gap: 6px;
-  margin: 14px -20px -20px;
-  padding: 12px 20px;
-  border-top: 1px solid var(--line);
-  background: var(--surface-2);
-  border-radius: 0 0 var(--r-lg) var(--r-lg);
-  color: var(--muted); font-size: 11px; font-weight: 600;
-}
-.swipe-hint--table .ic { color: var(--blue-400); }
-/* когда записей нет и показан empty-state — подсказка не нужна */
-#outreach-empty:not(:empty) + .swipe-hint--table { display: none; }
-
-/* ─── ЗАДАЧА 3 · переключатель «Тёмная тема» в настройках ─── */
-.theme-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 14px;
-  background: var(--surface-2); border: 1px solid var(--line);
-  border-radius: 16px; padding: 13px 15px;
-}
-.theme-row-text b { display: block; font-size: 13.5px; font-weight: 800; color: var(--ink); }
-.theme-row-text i { font-style: normal; font-size: 11.5px; color: var(--muted); }
-.theme-switch { position: relative; flex: none; cursor: pointer; }
-.theme-switch input { position: absolute; opacity: 0; pointer-events: none; }
-.theme-track {
-  display: block; width: 58px; height: 32px; border-radius: var(--r-pill);
-  background: var(--surface-3); border: 1.5px solid var(--line);
-  transition: background .3s var(--ease), border-color .3s;
-}
-.theme-thumb {
-  position: absolute; top: 4px; left: 4px; width: 24px; height: 24px;
-  border-radius: 50%; background: var(--surface); color: var(--warning);
-  display: grid; place-items: center;
-  box-shadow: 0 2px 8px -2px rgba(16,24,64,.35);
-  transition: transform .32s var(--ease-spring), background .3s, color .3s;
-}
-.theme-thumb .ic { width: 13px; height: 13px; }
-.theme-ic-moon { display: none; }
-.theme-switch input:checked + .theme-track { background: var(--grad-brand); border-color: transparent; }
-.theme-switch input:checked + .theme-track .theme-thumb { transform: translateX(26px); background: var(--ink); color: var(--blue-200); }
-.theme-switch input:checked + .theme-track .theme-ic-sun { display: none; }
-.theme-switch input:checked + .theme-track .theme-ic-moon { display: block; }
-.theme-switch input:focus-visible + .theme-track { outline: 2px solid var(--blue-500); outline-offset: 2px; }
-
-/* ─── ЗАДАЧА 3 · тёмная тема: токены ─── */
+/* ─── 22. ТЁМНАЯ ТЕМА ─── */
 [data-theme="dark"] {
   --blue-700: #8FA6FF; --blue-600: #3B55FF; --blue-500: #5B73FF; --blue-400: #7C90FF;
   --blue-300: #A3B3FF; --blue-200: #C9D4FF; --blue-100: #1B2A55; --blue-50: #141F3D;
@@ -1179,7 +1179,6 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
   color-scheme: dark;
 }
 
-/* ─── тёмная тема: точечные overrides захардкоженных светлых значений ─── */
 [data-theme="dark"] ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #2A3A63, #3B55FF); }
 [data-theme="dark"] ::-webkit-scrollbar-thumb:hover { background: #5B73FF; }
 [data-theme="dark"] .grain { mix-blend-mode: overlay; opacity: .05; }
@@ -1213,7 +1212,6 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
 [data-theme="dark"] .btn-soft:hover { background: color-mix(in srgb, var(--surface-3) 70%, #2A3A63); }
 [data-theme="dark"] .input:focus, [data-theme="dark"] .textarea:focus, [data-theme="dark"] .select:focus { background: var(--surface-2); }
 
-/* чёрные «активные» пилюли светлой темы → синие акценты в тёмной */
 [data-theme="dark"] .chip.is-active,
 [data-theme="dark"] .segmented button.is-active,
 [data-theme="dark"] .nav-item.is-active,
@@ -1226,7 +1224,6 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
 [data-theme="dark"] .nav-item.is-active { box-shadow: 0 8px 20px -8px rgba(59,85,255,.55); }
 [data-theme="dark"] .day-pill.is-active .dp-week { color: rgba(255,255,255,.7); }
 
-/* контраст текста/иконок на тёмных поверхностях */
 [data-theme="dark"] a,
 [data-theme="dark"] .btn-link,
 [data-theme="dark"] .link-a,
@@ -1255,8 +1252,21 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted)
 [data-theme="dark"] .ev-ic--task, [data-theme="dark"] .badge--replied, [data-theme="dark"] .mini-ic--sky { color: var(--sky-700); }
 [data-theme="dark"] .nav-item.is-active .nav-badge { background: rgba(255,255,255,.2); color: #fff; }
 
-/* семантические пилюли на тёмном: текст светлее фона-тинта */
 [data-theme="dark"] .now-time, [data-theme="dark"] .btn-danger, [data-theme="dark"] .dot-badge { color: #0B1220; }
 [data-theme="dark"] .toast { background: var(--surface-3); color: var(--ink); border: 1px solid var(--line); }
 [data-theme="dark"] .toast-undo { background: rgba(255,255,255,.1); }
 [data-theme="dark"] .noscript { color: #0B1220; }
+[data-theme="dark"] .dc-prev { background: var(--surface-3); color: var(--ink-2); }
+[data-theme="dark"] .dc-prev:hover { background: var(--blue-600); color: #fff; }
+[data-theme="dark"] .dc-client--none { color: var(--muted); }
+[data-theme="dark"] .deal-client-link:disabled { background: var(--surface-2); color: var(--muted); }
+
+/* ─── 23. REDUCED MOTION ─── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
