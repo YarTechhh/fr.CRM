@@ -15,7 +15,9 @@
 </head>
 <body>
 
-  <!-- SVG-СПРАЙТ -->
+  <!-- ══════════════════════════════════════════════════════════════
+       SVG-СПРАЙТ · все иконки интерфейса
+       ══════════════════════════════════════════════════════════════ -->
   <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
     <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/></symbol>
     <symbol id="i-wallet" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><circle cx="16.5" cy="14.5" r="1.1" fill="currentColor" stroke="none"/></symbol>
@@ -73,6 +75,7 @@
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
   </svg>
 
+  <!-- Живой фон -->
   <div class="bg-aurora" aria-hidden="true">
     <span class="orb orb--blue"></span><span class="orb orb--sky"></span><span class="orb orb--cyan"></span><span class="grain"></span>
   </div>
@@ -81,8 +84,9 @@
 
   <div class="app" id="app">
 
+    <!-- ─── SIDEBAR ─── -->
     <aside class="sidebar" id="sidebar">
-      <div class="sidebar-logo"><span class="logo-mark">fr.</span><span class="logo-word">CRM</span><span class="logo-ver">v1.3</span></div>
+      <div class="sidebar-logo"><span class="logo-mark">fr.</span><span class="logo-word">CRM</span><span class="logo-ver">v1.4</span></div>
 
       <button class="funnel-chip funnel-chip--side" type="button" data-action="funnel-menu" aria-haspopup="true" title="Сменить воронку">
         <span class="funnel-chip-icon" id="side-funnel-icon"><svg class="ic ic-s"><use href="#i-pen"/></svg></span>
@@ -113,6 +117,7 @@
       </div>
     </aside>
 
+    <!-- ─── ОСНОВНАЯ КОЛОНКА ─── -->
     <div class="main">
       <header class="topbar" id="topbar">
         <span class="topbar-logo" aria-hidden="true">fr.</span>
@@ -130,18 +135,26 @@
 
       <main class="screens" id="screens">
 
-        <!-- ЭКРАН 1 · ГЛАВНАЯ -->
+        <!-- ═══ ЭКРАН 1 · ГЛАВНАЯ ═══ -->
         <section class="screen" id="screen-home" data-screen="home" data-title="Главная">
+
+          <!-- Онбординг · без kicker, заголовок сразу «fr. CRM» -->
           <div class="onboarding" id="onboarding" hidden>
             <div class="onb-hero striped striped--blue">
-              <p class="onb-kicker">fr. CRM · система решения рутин</p>
               <h1 class="onb-logo"><span>fr.</span> CRM</h1>
               <p class="onb-tagline">Система решения рутин</p>
-              <div class="onb-cta"><button class="btn btn-primary btn-lg" type="button" data-action="start">Присоединяйся<svg class="ic ic-s"><use href="#i-chev-right"/></svg></button></div>
+              <div class="onb-cta">
+                <button class="btn btn-primary btn-lg" type="button" data-action="start">Присоединяйся<svg class="ic ic-s"><use href="#i-chev-right"/></svg></button>
+              </div>
               <div class="onb-ticker" aria-hidden="true">
-                <span>Прогрев</span><svg class="ic ic-xs"><use href="#i-chev-right"/></svg><span>Обсуждение</span><svg class="ic ic-xs"><use href="#i-chev-right"/></svg><span>Оплата</span><svg class="ic ic-xs"><use href="#i-chev-right"/></svg><span>Разработка</span><svg class="ic ic-xs"><use href="#i-chev-right"/></svg><span>Завершение</span>
+                <span>Прогрев</span><svg class="ic ic-xs"><use href="#i-chev-right"/></svg>
+                <span>Обсуждение</span><svg class="ic ic-xs"><use href="#i-chev-right"/></svg>
+                <span>Оплата</span><svg class="ic ic-xs"><use href="#i-chev-right"/></svg>
+                <span>Разработка</span><svg class="ic ic-xs"><use href="#i-chev-right"/></svg>
+                <span>Завершение</span>
               </div>
             </div>
+
             <h2 class="onb-features-title">Что умеет fr. CRM</h2>
             <div class="onb-grid">
               <article class="feature-card" style="--d:0"><span class="feature-ic"><svg class="ic"><use href="#i-folder"/></svg></span><h3>База</h3><p>Контакты, история заказов и заметки — всё о клиенте в одной карточке.</p></article>
@@ -155,6 +168,7 @@
             <p class="onb-note">Данные хранятся локально в вашем браузере. Без серверов и регистрации. Старт — с чистого листа.</p>
           </div>
 
+          <!-- Дашборд -->
           <div class="dashboard" id="dashboard" hidden>
             <header class="dash-head"><div><p class="dash-date" id="dash-date">—</p><h1 class="dash-greeting" id="dash-greeting">Добрый день</h1><p class="dash-sub" id="dash-funnel-label">—</p></div></header>
 
@@ -212,7 +226,7 @@
           </div>
         </section>
 
-        <!-- ЭКРАН 2 · ФИНАНСЫ -->
+        <!-- ═══ ЭКРАН 2 · ФИНАНСЫ ═══ -->
         <section class="screen" id="screen-finance" data-screen="finance" data-title="Финансы" hidden>
           <header class="screen-head"><div><h1>Финансы</h1><p class="screen-sub" id="fin-sub">Бизнес-счёт</p></div><button class="btn btn-primary" type="button" data-action="open-modal" data-modal="modal-operation"><svg class="ic ic-s"><use href="#i-plus"/></svg>Добавить операцию</button></header>
           <div class="segmented segmented--wide" id="fin-account-switch" role="tablist" aria-label="Счёт">
@@ -239,7 +253,7 @@
           </section>
         </section>
 
-        <!-- ЭКРАН 3 · ЗАДАЧИ -->
+        <!-- ═══ ЭКРАН 3 · ЗАДАЧИ ═══ -->
         <section class="screen" id="screen-tasks" data-screen="tasks" data-title="Задачи" hidden>
           <header class="screen-head">
             <div><h1 id="tasks-month-label">—</h1><p class="screen-sub" id="tasks-sub">Планируйте день без хаоса</p></div>
@@ -259,7 +273,7 @@
           <section class="all-events"><div class="section-head"><h2>Общий календарь событий</h2><span class="screen-sub">задачи · сделки · платежи</span></div><div class="card"><div id="all-events-list"></div></div></section>
         </section>
 
-        <!-- ЭКРАН 4 · АНАЛИТИКА -->
+        <!-- ═══ ЭКРАН 4 · АНАЛИТИКА ═══ -->
         <section class="screen" id="screen-analytics" data-screen="analytics" data-title="Аналитика" hidden>
           <header class="screen-head">
             <div><h1>Аналитика</h1><p class="screen-sub" id="ana-sub">Все цифры собираются из ваших разделов</p></div>
@@ -274,14 +288,14 @@
           </div>
         </section>
 
-        <!-- ЭКРАН 5 · МУЛЬТИВОРОНКИ -->
+        <!-- ═══ ЭКРАН 5 · МУЛЬТИВОРОНКИ ═══ -->
         <section class="screen" id="screen-funnels" data-screen="funnels" data-title="Мультиворонки" hidden>
           <header class="screen-head"><div><h1>Мультиворонки</h1><p class="screen-sub">До трёх независимых пространств: клиенты, сделки, финансы и задачи не смешиваются</p></div><button class="btn btn-primary" type="button" id="btn-new-funnel" data-action="open-modal" data-modal="modal-funnel"><svg class="ic ic-s"><use href="#i-plus"/></svg>Создать воронку</button></header>
           <div class="funnels-grid" id="funnels-grid"></div>
           <p class="limit-hint" id="funnel-limit" hidden>Достигнут лимит: 3 воронки. Удалите одну, чтобы создать новую.</p>
         </section>
 
-        <!-- ЭКРАН 6 · КАНБАН -->
+        <!-- ═══ ЭКРАН 6 · КАНБАН ═══ -->
         <section class="screen" id="screen-kanban" data-screen="kanban" data-title="Воронка продаж" hidden>
           <header class="screen-head">
             <div><h1 id="kanban-title">Воронка продаж</h1><p class="screen-sub" id="kanban-sub">Перетаскивайте карточки между этапами</p></div>
@@ -310,7 +324,7 @@
           </div>
         </section>
 
-        <!-- ЭКРАН 7 · БАЗА КЛИЕНТОВ -->
+        <!-- ═══ ЭКРАН 7 · БАЗА КЛИЕНТОВ ═══ -->
         <section class="screen" id="screen-clients" data-screen="clients" data-title="База клиентов" hidden>
           <header class="screen-head">
             <div><h1>База клиентов</h1><p class="screen-sub"><span id="clients-count">0</span> контактов в текущей воронке</p></div>
@@ -323,7 +337,7 @@
           </section>
         </section>
 
-        <!-- ЭКРАН 8 · РАССЫЛКИ -->
+        <!-- ═══ ЭКРАН 8 · РАССЫЛКИ ═══ -->
         <section class="screen" id="screen-outreach" data-screen="outreach" data-title="Рассылки" hidden>
           <header class="screen-head">
             <div><h1>Рассылки</h1><p class="screen-sub">Аутрич-таблица · 20 полей на каждый контакт · без лимита записей</p></div>
@@ -349,6 +363,7 @@
       </main>
     </div>
 
+    <!-- ─── BOTTOM NAV ─── -->
     <nav class="bottomnav" id="bottomnav" aria-label="Мобильная навигация">
       <button class="bn-item" type="button" data-nav="home"><svg class="ic"><use href="#i-home"/></svg><span>Главная</span></button>
       <button class="bn-item" type="button" data-nav="finance"><svg class="ic"><use href="#i-wallet"/></svg><span>Финансы</span></button>
@@ -358,12 +373,14 @@
     </nav>
   </div>
 
+  <!-- POPOVER воронок -->
   <div class="popover" id="funnel-menu" hidden>
     <p class="popover-title">Активная воронка</p>
     <div class="popover-list" id="funnel-menu-list"></div>
     <button class="popover-foot" type="button" data-nav="funnels"><svg class="ic ic-s"><use href="#i-layers"/></svg>Управлять воронками</button>
   </div>
 
+  <!-- DRAWER уведомлений -->
   <aside class="drawer" id="drawer-notifs" aria-hidden="true">
     <div class="drawer-backdrop" data-close></div>
     <div class="drawer-panel" role="dialog" aria-modal="true" aria-label="Уведомления">
@@ -372,12 +389,17 @@
     </div>
   </aside>
 
+  <!-- DRAWER клиента -->
   <aside class="drawer" id="drawer-client" aria-hidden="true">
     <div class="drawer-backdrop" data-close></div>
     <div class="drawer-panel drawer-panel--wide" role="dialog" aria-modal="true" aria-label="Карточка клиента">
       <header class="drawer-head"><h2>Клиент</h2><button class="icon-btn" type="button" data-close title="Закрыть"><svg class="ic"><use href="#i-x"/></svg></button></header>
       <div class="drawer-body">
-        <div class="client-hero striped striped--blue"><span class="avatar avatar-xl" id="client-avatar">—</span><div class="client-hero-text"><h3 id="client-name">—</h3><p id="client-since">—</p></div><span class="pill pill-dark" id="client-status-badge">—</span></div>
+        <div class="client-hero striped striped--blue">
+          <span class="avatar avatar-xl" id="client-avatar">—</span>
+          <div class="client-hero-text"><h3 id="client-name">—</h3><p id="client-since">—</p></div>
+          <span class="pill pill-dark" id="client-status-badge">—</span>
+        </div>
         <div class="client-stats"><div><span>Заказы</span><b id="client-deals-count">0</b></div><div><span>Оплачено</span><b id="client-paid">0 ₽</b></div><div><span>Долг</span><b id="client-debt" class="txt-danger">0 ₽</b></div></div>
         <div class="client-actions">
           <a class="ca-btn" id="client-call" href="#"><span><svg class="ic"><use href="#i-phone"/></svg></span>Позвонить</a>
@@ -395,6 +417,7 @@
     </div>
   </aside>
 
+  <!-- DRAWER сделки -->
   <aside class="drawer" id="drawer-deal" aria-hidden="true">
     <div class="drawer-backdrop" data-close></div>
     <div class="drawer-panel" role="dialog" aria-modal="true" aria-label="Карточка сделки">
@@ -413,6 +436,7 @@
     </div>
   </aside>
 
+  <!-- SHEETS -->
   <div class="sheet" id="sheet-more" aria-hidden="true">
     <div class="sheet-backdrop" data-close></div>
     <div class="sheet-panel" role="dialog" aria-modal="true" aria-label="Ещё">
@@ -441,6 +465,8 @@
       </div>
     </div>
   </div>
+
+  <!-- ═══ МОДАЛЬНЫЕ ОКНА ═══ -->
 
   <!-- Операция -->
   <div class="modal" id="modal-operation" aria-hidden="true">
@@ -513,7 +539,7 @@
     </div>
   </div>
 
-  <!-- Сделка · клиент ОПЦИОНАЛЕН, только существующие клиенты -->
+  <!-- Сделка · клиент опционален -->
   <div class="modal" id="modal-deal" aria-hidden="true">
     <div class="modal-backdrop" data-close></div>
     <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="deal-title-h">
@@ -522,9 +548,7 @@
         <input type="hidden" name="id">
         <div class="form-grid">
           <label class="field field--full"><span>Название заказа *</span><input type="text" name="title" id="deal-form-title" class="input" placeholder="Лендинг для кофейни" required></label>
-          <label class="field field--full"><span>Клиент (необязательно)</span>
-            <select name="clientId" id="deal-client" class="select"><option value="">— без клиента (опционально) —</option></select>
-          </label>
+          <label class="field field--full"><span>Клиент (необязательно)</span><select name="clientId" id="deal-client" class="select"><option value="">— без клиента (опционально) —</option></select></label>
           <label class="field"><span>Услуга</span><input type="text" name="service" id="deal-service-input" class="input" placeholder="Website review, айдентика…"></label>
           <label class="field"><span>Сумма, ₽</span><input type="number" name="amount" id="deal-amount-input" class="input" min="0" step="0.01" placeholder="95000"></label>
           <label class="field"><span>Этап</span><select name="stage" id="deal-stage" class="select"><option value="warmup" selected>Прогрев</option><option value="discussion">Обсуждение</option><option value="payment">Оплата</option><option value="development">Разработка</option><option value="completion">Завершение</option></select></label>
@@ -587,7 +611,7 @@
     </div>
   </div>
 
-  <!-- Рассылка · каналы: OZON / Wildberries / Яндекс Маркет -->
+  <!-- Рассылка -->
   <div class="modal" id="modal-outreach" aria-hidden="true">
     <div class="modal-backdrop" data-close></div>
     <div class="modal-dialog modal-dialog--lg" role="dialog" aria-modal="true" aria-labelledby="out-title-h">
@@ -676,7 +700,7 @@
         <button class="btn btn-soft btn-block" type="button" id="btn-export"><svg class="ic ic-s"><use href="#i-download"/></svg>Экспорт JSON</button>
         <label class="btn btn-soft btn-block btn-file" for="file-import"><svg class="ic ic-s"><use href="#i-upload"/></svg>Импорт JSON<input type="file" id="file-import" accept=".json,application/json" hidden></label>
         <button class="btn btn-danger-ghost btn-block" type="button" id="btn-wipe"><svg class="ic ic-s"><use href="#i-trash"/></svg>Стереть все данные</button>
-        <p class="settings-note">fr. CRM v1.3 · слой данных изолирован (getData / saveData / commit) и готов к замене на Firebase API.</p>
+        <p class="settings-note">fr. CRM v1.4 · слой данных изолирован (getData / saveData / commit) и готов к замене на Firebase API.</p>
       </div>
     </div>
   </div>
