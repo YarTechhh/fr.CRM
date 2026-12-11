@@ -86,7 +86,7 @@
 
     <!-- ─── SIDEBAR ─── -->
     <aside class="sidebar" id="sidebar">
-      <div class="sidebar-logo"><span class="logo-mark">fr.</span><span class="logo-word">CRM</span><span class="logo-ver">v1.4</span></div>
+      <div class="sidebar-logo"><span class="logo-mark">fr.</span><span class="logo-word">CRM</span><span class="logo-ver">v2.0</span></div>
 
       <button class="funnel-chip funnel-chip--side" type="button" data-action="funnel-menu" aria-haspopup="true" title="Сменить воронку">
         <span class="funnel-chip-icon" id="side-funnel-icon"><svg class="ic ic-s"><use href="#i-pen"/></svg></span>
@@ -138,7 +138,7 @@
         <!-- ═══ ЭКРАН 1 · ГЛАВНАЯ ═══ -->
         <section class="screen" id="screen-home" data-screen="home" data-title="Главная">
 
-          <!-- Онбординг · без kicker, заголовок сразу «fr. CRM» -->
+          <!-- Онбординг: без мелкого текста над заголовком -->
           <div class="onboarding" id="onboarding" hidden>
             <div class="onb-hero striped striped--blue">
               <h1 class="onb-logo"><span>fr.</span> CRM</h1>
@@ -172,8 +172,12 @@
           <div class="dashboard" id="dashboard" hidden>
             <header class="dash-head"><div><p class="dash-date" id="dash-date">—</p><h1 class="dash-greeting" id="dash-greeting">Добрый день</h1><p class="dash-sub" id="dash-funnel-label">—</p></div></header>
 
+            <!-- Поиск: результаты в потоке документа, сдвигают счета вниз -->
             <div class="home-search" id="home-search">
-              <div class="home-search-bar"><svg class="ic"><use href="#i-search"/></svg><input type="search" id="home-search-input" placeholder="Поиск: клиенты, сделки, задачи, операции…" autocomplete="off"></div>
+              <div class="home-search-bar">
+                <svg class="ic"><use href="#i-search"/></svg>
+                <input type="search" id="home-search-input" placeholder="Поиск: клиенты, сделки, задачи, операции…" autocomplete="off">
+              </div>
               <div class="search-results" id="home-search-results" hidden></div>
             </div>
 
@@ -539,7 +543,7 @@
     </div>
   </div>
 
-  <!-- Сделка · клиент опционален -->
+  <!-- Сделка · клиент опционален, без пункта «создать клиента» -->
   <div class="modal" id="modal-deal" aria-hidden="true">
     <div class="modal-backdrop" data-close></div>
     <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="deal-title-h">
@@ -611,7 +615,7 @@
     </div>
   </div>
 
-  <!-- Рассылка -->
+  <!-- Рассылка · 20 полей + канал -->
   <div class="modal" id="modal-outreach" aria-hidden="true">
     <div class="modal-backdrop" data-close></div>
     <div class="modal-dialog modal-dialog--lg" role="dialog" aria-modal="true" aria-labelledby="out-title-h">
@@ -674,7 +678,7 @@
     </div>
   </div>
 
-  <!-- Поиск -->
+  <!-- Глобальный поиск -->
   <div class="modal modal--top" id="modal-search" aria-hidden="true">
     <div class="modal-backdrop" data-close></div>
     <div class="modal-dialog modal-dialog--search" role="dialog" aria-modal="true" aria-label="Глобальный поиск">
@@ -700,7 +704,7 @@
         <button class="btn btn-soft btn-block" type="button" id="btn-export"><svg class="ic ic-s"><use href="#i-download"/></svg>Экспорт JSON</button>
         <label class="btn btn-soft btn-block btn-file" for="file-import"><svg class="ic ic-s"><use href="#i-upload"/></svg>Импорт JSON<input type="file" id="file-import" accept=".json,application/json" hidden></label>
         <button class="btn btn-danger-ghost btn-block" type="button" id="btn-wipe"><svg class="ic ic-s"><use href="#i-trash"/></svg>Стереть все данные</button>
-        <p class="settings-note">fr. CRM v1.4 · слой данных изолирован (getData / saveData / commit) и готов к замене на Firebase API.</p>
+        <p class="settings-note">fr. CRM v2.0 · единый AppState в localStorage. Данные не покидают ваш браузер.</p>
       </div>
     </div>
   </div>
@@ -719,6 +723,7 @@
 
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
+  <!-- Шаблоны -->
   <template id="tpl-empty"><div class="empty"><span class="empty-ic"><svg class="ic"><use href="#i-inbox"/></svg></span><p class="empty-title"></p><p class="empty-text"></p><button class="btn btn-soft btn-sm empty-btn" type="button"></button></div></template>
   <template id="tpl-toast"><div class="toast"><svg class="ic ic-s toast-ic"><use href="#i-check"/></svg><span class="toast-msg"></span><button class="toast-undo" type="button" hidden><svg class="ic ic-xs"><use href="#i-undo"/></svg>Вернуть</button></div></template>
   <template id="tpl-notif"><button class="notif-item" type="button"><span class="notif-ic"></span><span class="notif-text"><b></b><i></i></span><span class="notif-time"></span></button></template>

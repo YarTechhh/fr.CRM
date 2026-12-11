@@ -1,1494 +1,1814 @@
-/* ═══════════════════════════════════════════════════════════════════
-   fr. CRM · app.js · v1.5
-   КРИТИЧЕСКИЕ ИСПРАВЛЕНИЯ:
-   1. populateClientSelects() — селекты #op-client / #task-client /
-      #deal-client заполняются клиентами текущей воронки при КАЖДОМ
-      открытии модалки, после создания/удаления клиента и смены воронки.
-   2. Обработчик submit формы операции: читает поля прямо из DOM
-      (включая #op-client), push в State.data.operations, saveData(state),
-      closeModal(), renderFinance() + renderClients().
-   3. getClientTotalPaid(clientId) — реальная сумма доходов клиента,
-      используется в таблице клиентов, drawer, долге и отчёте.
-   Дополнительно: слой данных больше не может «стереть» базу —
-   sanitizeDB чинит битые записи вместо сброса всего хранилища.
-   ═══════════════════════════════════════════════════════════════════ */
-(() => {
+/* ═══════════════════════════════════════════════════════════════════════
+   fr. CRM · app.js · v2.0 — чистая архитектура
+   ───────────────────────────────────────────────────────────────────────
+   ЕДИНЫЙ ИСТОЧНИК ПРАВДЫ: объект AppState (целиком в localStorage).
+   AppState = { currentScreen, currentFunnelId, funnels[], clients[],
+                deals[], tasks[], operations[], outreach[], accounts{}, ui{} }
+   ГЛАВНОЕ ПРАВИЛО: добавление только через array.push(newItem).
+   Каждая новая сущность получает funnelId: AppState.currentFunnelId.
+   Любая мутация → saveData() → renderAll(). Никаких параллельных стейтов.
+   ═══════════════════════════════════════════════════════════════════════ */
+(function () {
   'use strict';
 
-  /* ─── 1. КОНСТАНТЫ ─── */
-  const LS_KEY = 'fr-crm-v1';
-  const THEME_KEY = 'fr-crm-theme';
+  /* ═══ 1. СЛОВАРИ ═══ */
+  const STORAGE_KEY = 'fr-crm-appstate-v2';
+  const LEGACY_KEY = 'fr-crm-v1';
+
   const STAGES = ['warmup', 'discussion', 'payment', 'development', 'completion'];
-  const STAGE_LABELS = { warmup: 'Прогрев', discussion: 'Обсуждение', payment: 'Оплата', development: 'Разработка', completion: 'Завершение' };
-  const STAGE_COLORS = { warmup: '#D97706', discussion: '#1D35F5', payment: '#0EA5E9', development: '#0891B2', completion: '#0E9F6E' };
-  const CX_LABELS = { easy: 'Лёгкая', medium: 'Средняя', hard: 'Сложная' };
-  const PRIO_LABELS = { low: 'Низкий', medium: 'Средний', high: 'Высокий', critical: 'Критический' };
-  const CLIENT_STATUS = { lead: 'Лид', active: 'Активный', vip: 'VIP', archive: 'Архив' };
-  const CAT_LABELS = { project: 'Проект', prepay: 'Предоплата', subscription: 'Подписка', ads: 'Реклама', tools: 'Инструменты', tax: 'Налоги', personal: 'Личное', other: 'Прочее' };
-  const OUT_STATUS = { draft: 'Черновик', sent: 'Отправлено', replied: 'Ответил', interested: 'Интерес', rejected: 'Отказ', client: 'Клиент' };
-  const INTEREST = { hot: 'Горячий', warm: 'Тёплый', cold: 'Холодный', none: '—' };
-  const POTENTIAL = { high: 'Высокий', medium: 'Средний', low: 'Низкий' };
-  const PROFILE = { great: 'Отличное', good: 'Хорошее', average: 'Среднее', weak: 'Слабое', empty: 'Пустое' };
-  const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
-  const MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
-  const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
-  const WEEKDAYS = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
-  const FUNNEL_COLORS = { blue: '#1D35F5', navy: '#12308F', sky: '#0EA5E9', cyan: '#0891B2', steel: '#4A6FA5', teal: '#0E7490' };
+  const STAGE_NAME = { warmup: 'Прогрев', discussion: 'Обсуждение', payment: 'Оплата', development: 'Разработка', completion: 'Завершение' };
+  const STAGE_COLOR = { warmup: '#D97706', discussion: '#1D35F5', payment: '#0EA5E9', development: '#0891B2', completion: '#0E9F6E' };
+  const CX_NAME = { easy: 'Лёгкая', medium: 'Средняя', hard: 'Сложная' };
+  const PRIO_NAME = { low: 'Низкий', medium: 'Средний', high: 'Высокий', critical: 'Критический' };
+  const STATUS_NAME = { lead: 'Лид', active: 'Активный', vip: 'VIP', archive: 'Архив' };
+  const CAT_NAME = { project: 'Проект', prepay: 'Предоплата', subscription: 'Подписка', ads: 'Реклама', tools: 'Инструменты', tax: 'Налоги', personal: 'Личное', other: 'Прочее' };
+  const OUT_STATUS_NAME = { draft: 'Черновик', sent: 'Отправлено', replied: 'Ответил', interested: 'Интерес', rejected: 'Отказ', client: 'Клиент' };
+  const INTEREST_NAME = { hot: 'Горячий', warm: 'Тёплый', cold: 'Холодный', none: '—' };
+  const POTENTIAL_NAME = { high: 'Высокий', medium: 'Средний', low: 'Низкий' };
+  const PROFILE_NAME = { great: 'Отличное', good: 'Хорошее', average: 'Среднее', weak: 'Слабое', empty: 'Пустое' };
+  const FUNNEL_COLOR = { blue: '#1D35F5', navy: '#12308F', sky: '#0EA5E9', cyan: '#0891B2', steel: '#4A6FA5', teal: '#0E7490' };
   const SCREENS = ['home', 'finance', 'tasks', 'analytics', 'funnels', 'kanban', 'clients', 'outreach'];
-  const EMOJI_TO_ICON = { '🎨': 'i-pen', '💻': 'i-code', '📣': 'i-megaphone', '📸': 'i-camera', '✍️': 'i-edit', '🚀': 'i-rocket', '🧠': 'i-sparkle', '💼': 'i-briefcase' };
-  const LEGACY_COLORS = { violet: 'sky', emerald: 'teal', amber: 'steel', rose: 'navy' };
-  const MAX_FUNNELS = 3;
-
-  /* ─── 2. УТИЛИТЫ ─── */
-  const $ = (s, r = document) => r.querySelector(s);
-  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-  const uid = () => {
-    try { if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
-    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${Math.random().toString(36).slice(2, 6)}`;
-  };
-  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
-  const num = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
-  const icon = (id, cls = 'ic ic-s') => `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
-  const safe = (fn, name) => { try { fn(); } catch (e) { console.error('fr.CRM:', name, e); } };
-  const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
-  const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
-  const iso = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
-  const fromISO = (s) => { const [y, m, d] = String(s || '').split('-').map(Number); return new Date(y || new Date().getFullYear(), (m || 1) - 1, d || 1); };
-  const todayISO = () => iso(new Date());
-  const dayDiff = (a, b) => Math.round((startOfDay(b) - startOfDay(a)) / 864e5);
-  const mondayOf = (d) => addDays(startOfDay(d), -((d.getDay() + 6) % 7));
-  const fmtMoney = (n) => { const v = Math.round(Math.abs(num(n))); return (n < 0 ? '−' : '') + new Intl.NumberFormat('ru-RU').format(v).replace(/\u00A0/g, ' ') + ' ₽'; };
-  const fmtShort = (n) => { const a = Math.abs(n); if (a >= 1e6) return (n / 1e6).toFixed(1).replace('.', ',') + 'М'; if (a >= 1e3) return Math.round(n / 1e3) + 'к'; return String(Math.round(n)); };
-  const fmtDate = (s) => { if (!s) return '—'; const d = fromISO(s); return `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`; };
-  const fmtDateFull = (s) => { if (!s) return '—'; const d = fromISO(s); return `${d.getDate()} ${MONTHS_GEN[d.getMonth()]} ${d.getFullYear()}`; };
-  const fmtMonthYear = (ts) => { const d = new Date(ts || Date.now()); return `${MONTHS_GEN[d.getMonth()]} ${d.getFullYear()}`; };
-  const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
-  const debounce = (fn, ms = 150) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
-  const toMin = (t) => { const [h, m] = String(t).split(':').map(Number); return (h || 0) * 60 + (m || 0); };
-  const minToTime = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-  const val = (id) => (document.getElementById(id)?.value ?? '').toString().trim();
-
-  /* ─── 3. DATA LAYER · санитайзер вместо сброса базы ─── */
-  function emptyDB() {
-    return { version: 1, funnels: [], clients: [], deals: [], tasks: [], operations: [], outreach: [],
-      accounts: { savingsGoal: 300000, personalLimit: 60000 }, notifsRead: [], ui: { currentFunnelId: null } };
-  }
-  const objArray = (v) => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object' && !Array.isArray(x)) : []);
-
-  /** Чинит любую структуру, НИКОГДА не бросает и не стирает данные */
-  function sanitizeDB(raw) {
-    const db = emptyDB();
-    if (!raw || typeof raw !== 'object') return db;
-
-    db.funnels = objArray(raw.funnels).map(f => {
-      const c = LEGACY_COLORS[f.color] || f.color;
-      return { id: String(f.id || uid()), name: String(f.name || 'Воронка'),
-        icon: f.icon || EMOJI_TO_ICON[f.emoji] || 'i-layers',
-        color: FUNNEL_COLORS[c] ? c : 'blue',
-        description: String(f.description || ''), createdAt: num(f.createdAt) || Date.now() };
-    });
-
-    const uiId = raw.ui && raw.ui.currentFunnelId ? String(raw.ui.currentFunnelId) : null;
-    const fallback = (uiId && db.funnels.some(f => f.id === uiId)) ? uiId : (db.funnels[0]?.id || null);
-    const fid = (x) => (x.funnelId ? String(x.funnelId) : fallback);
-    const cid = (x) => (x.clientId ? String(x.clientId) : null);
-
-    db.clients = objArray(raw.clients).map(c => ({ ...c, id: String(c.id || uid()), funnelId: fid(c),
-      name: String(c.name || 'Без имени'), status: CLIENT_STATUS[c.status] ? c.status : 'active',
-      createdAt: num(c.createdAt) || Date.now() }));
-
-    db.deals = objArray(raw.deals).map(d => ({ ...d, id: String(d.id || uid()), funnelId: fid(d), clientId: cid(d),
-      title: String(d.title || 'Сделка'), amount: num(d.amount), stage: STAGES.includes(d.stage) ? d.stage : 'warmup',
-      startDate: d.startDate || todayISO(), createdAt: num(d.createdAt) || Date.now(),
-      stageChangedAt: num(d.stageChangedAt) || num(d.createdAt) || Date.now(),
-      archived: !!d.archived, paid: !!d.paid }));
-
-    db.tasks = objArray(raw.tasks).map(t => ({ ...t, id: String(t.id || uid()), funnelId: fid(t), clientId: cid(t),
-      title: String(t.title || 'Задача'), date: t.date || todayISO(),
-      complexity: CX_LABELS[t.complexity] ? t.complexity : 'medium',
-      priority: PRIO_LABELS[t.priority] ? t.priority : 'medium',
-      done: !!t.done, createdAt: num(t.createdAt) || Date.now() }));
-
-    /* операции: сохраняем clientId и funnelId — от них зависит «Оплачено» */
-    db.operations = objArray(raw.operations).map(o => ({ ...o, id: String(o.id || uid()), funnelId: fid(o), clientId: cid(o),
-      type: o.type === 'expense' ? 'expense' : 'income',
-      account: ['business', 'personal', 'savings'].includes(o.account) ? o.account : 'business',
-      amount: num(o.amount), sender: String(o.sender || '—'), recipient: String(o.recipient || '—'),
-      date: o.date || todayISO(), category: CAT_LABELS[o.category] ? o.category : 'other',
-      note: String(o.note || ''), createdAt: num(o.createdAt) || Date.now() }));
-
-    db.outreach = objArray(raw.outreach).map(o => ({ ...o, id: String(o.id || uid()), funnelId: fid(o),
-      business: String(o.business || 'Без названия'), status: OUT_STATUS[o.status] ? o.status : 'draft',
-      price: num(o.price), createdAt: num(o.createdAt) || Date.now() }));
-
-    db.accounts = { savingsGoal: num(raw.accounts?.savingsGoal) || 300000, personalLimit: num(raw.accounts?.personalLimit) || 60000 };
-    db.notifsRead = Array.isArray(raw.notifsRead) ? raw.notifsRead.map(String) : [];
-    db.ui = { currentFunnelId: fallback };
-    return db;
-  }
-  const normalizeDB = sanitizeDB;
-
-  function getData(key = LS_KEY) {
-    let raw = null;
-    try {
-      const s = localStorage.getItem(key);
-      if (s) raw = JSON.parse(s);
-    } catch (e) {
-      console.warn('fr.CRM: JSON повреждён, создаю резервную копию', e);
-      try { localStorage.setItem(key + '-backup', localStorage.getItem(key) || ''); } catch (_) {}
-      return emptyDB();
-    }
-    return sanitizeDB(raw);
-  }
-  /** saveData(state) или saveData(key, state) */
-  function saveData(a = LS_KEY, b) {
-    const key = typeof a === 'string' ? a : LS_KEY;
-    const data = (a && typeof a === 'object') ? a : (b || State.data);
-    try { localStorage.setItem(key, JSON.stringify(data)); }
-    catch (e) { showToast('Хранилище переполнено — данные не сохранены', { danger: true }); }
-  }
-  /** read → mutate → save (для сущностей, кроме операций — там явный push) */
-  function commit(mutator) {
-    const data = getData();
-    const out = mutator(data);
-    if (!data.funnels.some(f => f.id === State.currentFunnelId)) State.currentFunnelId = data.funnels[0]?.id || null;
-    data.ui.currentFunnelId = State.currentFunnelId;
-    saveData(data);
-    State.data = data;
-    return out;
-  }
-
-  /* ─── 4. STATE ─── */
-  const State = {
-    currentScreen: 'home', currentFunnelId: null, data: null,
-    fin: { account: 'business', period: 'month', type: 'all', search: '', anchor: todayISO() },
-    tasks: { view: 'week', cursor: startOfDay(new Date()), complexity: 'all', priority: 'all', status: 'active', search: '' },
-    clients: { status: 'all', search: '' },
-    kanban: { search: '', showCompleted: false },
-    outreach: { search: '', status: 'all' },
-    analytics: { period: 'month' },
-    drawer: { clientId: null, dealId: null },
-    confirmCb: null, pendingDealId: null, reportPlain: ''
-  };
-  window.frCRM = { State, getData, saveData, commit, populateClientSelects: () => populateClientSelects(), getClientTotalPaid: (id) => getClientTotalPaid(id) };
-
-  const inFunnel = (x) => x.funnelId === State.currentFunnelId;
-  const fClients = () => State.data.clients.filter(inFunnel);
-  const fDeals = () => State.data.deals.filter(inFunnel);
-  const fTasks = () => State.data.tasks.filter(inFunnel);
-  const fOps = () => State.data.operations.filter(inFunnel);
-  const fOutreach = () => State.data.outreach.filter(inFunnel);
-  const currentFunnel = () => State.data.funnels.find(f => f.id === State.currentFunnelId) || null;
-  const clientById = (id) => State.data.clients.find(c => c.id === String(id)) || null;
-  const dealById = (id) => State.data.deals.find(d => d.id === String(id)) || null;
-  const clientName = (id) => clientById(id)?.name || 'Без клиента';
-
-  /* ═══ ПРОБЛЕМА 3: реальная сумма оплат клиента ═══ */
-  function getClientTotalPaid(clientId) {
-    if (!clientId) return 0;
-    const id = String(clientId);
-    let total = 0;
-    for (const op of State.data.operations) {
-      if (op.type === 'income' && String(op.clientId ?? '') === id && op.funnelId === State.currentFunnelId) total += num(op.amount);
-    }
-    return total;
-  }
-  const getClientPaid = getClientTotalPaid;
-  function getClientPayments(clientId) {
-    if (!clientId) return [];
-    const id = String(clientId);
-    return State.data.operations
-      .filter(o => String(o.clientId ?? '') === id && o.funnelId === State.currentFunnelId)
-      .sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt - a.createdAt);
-  }
-  const clientDebt = (id) => Math.max(0, fDeals().filter(d => String(d.clientId ?? '') === String(id)).reduce((s, d) => s + num(d.amount), 0) - getClientTotalPaid(id));
-  const dealPaid = (id) => State.data.operations.filter(o => o.dealId === String(id) && o.type === 'income').reduce((s, o) => s + num(o.amount), 0);
-
-  function ensureFunnel() {
-    if (State.data.funnels.length) return false;
-    const id = uid();
-    State.currentFunnelId = id;
-    commit(d => { d.funnels.push({ id, name: 'Основная', icon: 'i-pen', color: 'blue', description: 'Первая воронка fr. CRM', createdAt: Date.now() }); });
-    return true;
-  }
-
-  /* ═══ ПРОБЛЕМА 1: заполнение всех селектов клиентов ═══ */
-  function buildClientOptions(sel, want, emptyLabel) {
-    if (!sel) return;
-    const clients = State.data.clients
-      .filter(c => c.funnelId === State.currentFunnelId)
-      .slice()
-      .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ru'));
-    let html = `<option value="">${emptyLabel}</option>`;
-    clients.forEach(c => { html += `<option value="${esc(c.id)}">${esc(c.name)}${c.status === 'archive' ? ' · архив' : ''}</option>`; });
-    const target = want ? String(want) : '';
-    if (target && !clients.some(c => c.id === target)) {
-      const known = clientById(target);
-      html += `<option value="${esc(target)}">${esc(known ? known.name + ' · другая воронка' : 'Клиент ' + target.slice(0, 6))}</option>`;
-    }
-    sel.innerHTML = html;
-    sel.value = target && [...sel.options].some(o => o.value === target) ? target : '';
-  }
-  /** Вызывается при каждом открытии модалки и после любых изменений клиентов */
-  function populateClientSelects(selected = {}) {
-    const op = $('#op-client'), task = $('#task-client'), deal = $('#deal-client');
-    buildClientOptions(op, selected['op-client'] ?? op?.value ?? '', '— без клиента —');
-    buildClientOptions(task, selected['task-client'] ?? task?.value ?? '', '— без клиента —');
-    buildClientOptions(deal, selected['deal-client'] ?? deal?.value ?? '', '— без клиента (опционально) —');
-  }
-  function fillClientSelect(sel, selected = '', emptyLabel = '— без клиента —') { buildClientOptions(sel, selected, emptyLabel); }
-
-  /* ─── 5. ТЕМА ─── */
-  function applyTheme(theme, silent = true) {
-    const dark = theme === 'dark';
-    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-    $('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0B1220' : '#F3F6FC');
-    const t = $('#theme-toggle'); if (t) t.checked = dark;
-    try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch (e) {}
-    if (!silent) showToast(dark ? 'Тёмная тема включена' : 'Светлая тема включена');
-  }
-  function initTheme() {
-    let s = 'light'; try { s = localStorage.getItem(THEME_KEY) || 'light'; } catch (e) {}
-    applyTheme(s, true);
-    $('#theme-toggle')?.addEventListener('change', e => applyTheme(e.target.checked ? 'dark' : 'light', false));
-  }
-
-  /* ─── 6. ТОСТЫ / UNDO / CONFIRM ─── */
-  function showToast(message, opts = {}) {
-    const wrap = $('#toasts'), tpl = $('#tpl-toast'); if (!wrap || !tpl) return;
-    const node = tpl.content.cloneNode(true).firstElementChild;
-    node.querySelector('.toast-msg').textContent = message;
-    if (opts.danger) { node.classList.add('toast--danger'); node.querySelector('.toast-ic use').setAttribute('href', '#i-alert'); }
-    const u = node.querySelector('.toast-undo');
-    if (opts.undo) { u.hidden = false; u.addEventListener('click', () => { opts.undo(); dismiss(); }); }
-    wrap.appendChild(node);
-    while (wrap.children.length > 3) wrap.firstElementChild.remove();
-    const timer = setTimeout(dismiss, opts.undo ? 6500 : 3800);
-    function dismiss() { clearTimeout(timer); node.classList.add('toast--out'); setTimeout(() => node.remove(), 320); }
-  }
-  function removeWithUndo(label, mutate) {
-    const snapshot = JSON.stringify(State.data);
-    commit(mutate); populateClientSelects(); refresh();
-    showToast(label, { undo: () => { State.data = sanitizeDB(JSON.parse(snapshot)); saveData(State.data); populateClientSelects(); refresh(); showToast('Восстановлено'); } });
-  }
-  function askConfirm(title, text, cb) {
-    $('#confirm-title').textContent = title; $('#confirm-text').textContent = text;
-    State.confirmCb = cb; openOverlay('#modal-confirm');
-  }
-
-  /* ─── 7. ОВЕРЛЕИ ─── */
-  const syncScrollLock = () => document.body.classList.toggle('no-scroll', !!$('.modal.is-open, .drawer.is-open, .sheet.is-open'));
-  function openOverlay(sel) {
-    const el = typeof sel === 'string' ? $(sel) : sel; if (!el) return;
-    el.classList.add('is-open'); el.setAttribute('aria-hidden', 'false'); syncScrollLock();
-    const f = el.querySelector('input:not([type=hidden]):not([type=radio]):not([type=checkbox]):not([type=file]), select, textarea');
-    if (f) setTimeout(() => f.focus({ preventScroll: true }), 340);
-  }
-  function closeOverlay(el) { if (!el) return; el.classList.remove('is-open'); el.setAttribute('aria-hidden', 'true'); syncScrollLock(); }
-  /** closeModal('modal-operation') | closeModal(element) | closeModal() */
-  function closeModal(target) {
-    const el = typeof target === 'string' ? document.getElementById(target) : (target || $('.modal.is-open'));
-    closeOverlay(el);
-  }
-  const closeAllModals = () => $$('.modal.is-open').forEach(closeOverlay);
-  const closeSheets = () => $$('.sheet.is-open').forEach(closeOverlay);
-  const closeDrawers = () => { $$('.drawer.is-open').forEach(closeOverlay); State.drawer = { clientId: null, dealId: null }; };
-  const hidePopover = () => { const p = $('#funnel-menu'); if (p) p.hidden = true; };
-
-  function openModal(id, ctx = {}) {
-    closeSheets(); hidePopover();
-    if (!$('#' + id)) return;
-
-    if (id === 'modal-operation') {
-      const f = $('#form-operation'); f.reset();
-      $('#op-title-h').textContent = ctx.op ? 'Редактировать операцию' : 'Новая операция';
-      /* селект заполняется ДО установки значения */
-      populateClientSelects({ 'op-client': ctx.op?.clientId || ctx.clientId || '' });
-      $('#op-date').value = ctx.op?.date || todayISO();
-      $('#op-account').value = ctx.op?.account || ctx.account || 'business';
-      f.elements.type.value = ctx.op?.type || ctx.type || 'income';
-      if (ctx.op) {
-        f.elements.id.value = ctx.op.id; f.elements.amount.value = ctx.op.amount;
-        f.elements.sender.value = ctx.op.sender; f.elements.recipient.value = ctx.op.recipient;
-        f.elements.category.value = ctx.op.category; f.elements.note.value = ctx.op.note || '';
-      } else {
-        f.elements.recipient.value = ctx.type === 'expense' ? '' : 'Мой бизнес';
-        f.elements.sender.value = ctx.type === 'expense' ? 'Мой бизнес' : (ctx.sender || '');
-        if (ctx.amount) f.elements.amount.value = ctx.amount;
-        if (ctx.note) f.elements.note.value = ctx.note;
-      }
-      State.pendingDealId = ctx.dealId || null;
-    }
-
-    if (id === 'modal-task') {
-      const f = $('#form-task'); f.reset();
-      $('#task-title-h').textContent = ctx.task ? 'Редактировать задачу' : 'Новая задача';
-      populateClientSelects({ 'task-client': ctx.task?.clientId || ctx.clientId || '' });
-      $('#task-date').value = ctx.task?.date || ctx.date || todayISO();
-      if (ctx.task) {
-        f.elements.id.value = ctx.task.id; f.elements.title.value = ctx.task.title;
-        f.elements.description.value = ctx.task.description || ''; f.elements.time.value = ctx.task.time || '';
-        f.elements.complexity.value = ctx.task.complexity; f.elements.priority.value = ctx.task.priority;
-        f.elements.done.checked = !!ctx.task.done;
-      }
-    }
-
-    if (id === 'modal-client') {
-      const f = $('#form-client'); f.reset();
-      $('#cl-title-h').textContent = ctx.client ? 'Редактировать клиента' : 'Новый клиент';
-      if (ctx.client) {
-        const c = ctx.client;
-        f.elements.id.value = c.id; f.elements.name.value = c.name; f.elements.phone.value = c.phone || '';
-        f.elements.email.value = c.email || ''; f.elements.telegram.value = c.telegram || '';
-        f.elements.city.value = c.city || ''; f.elements.niche.value = c.niche || '';
-        f.elements.status.value = c.status; f.elements.source.value = c.source || 'other'; f.elements.notes.value = c.notes || '';
-      }
-    }
-
-    if (id === 'modal-deal') {
-      const f = $('#form-deal'); f.reset();
-      $('#deal-title-h').textContent = ctx.deal ? 'Редактировать сделку' : 'Новая сделка';
-      populateClientSelects({ 'deal-client': ctx.deal?.clientId || ctx.clientId || '' });
-      $('#deal-stage').value = ctx.deal?.stage || ctx.stage || 'warmup';
-      $('#deal-start').value = ctx.deal?.startDate || todayISO();
-      if (ctx.deal) {
-        const d = ctx.deal;
-        f.elements.id.value = d.id; f.elements.title.value = d.title; f.elements.service.value = d.service || '';
-        f.elements.amount.value = d.amount; f.elements.planDays.value = d.planDays || ''; f.elements.note.value = d.note || '';
-      }
-    }
-
-    if (id === 'modal-funnel') {
-      if (!ctx.funnel && State.data.funnels.length >= MAX_FUNNELS) { showToast(`Лимит: максимум ${MAX_FUNNELS} воронки`, { danger: true }); return; }
-      const f = $('#form-funnel'); f.reset();
-      $('#fn-title-h').textContent = ctx.funnel ? 'Редактировать воронку' : 'Новая воронка';
-      if (ctx.funnel) {
-        f.elements.id.value = ctx.funnel.id; f.elements.name.value = ctx.funnel.name;
-        f.elements.icon.value = ctx.funnel.icon || 'i-pen'; f.elements.color.value = ctx.funnel.color || 'blue';
-        f.elements.description.value = ctx.funnel.description || '';
-      }
-    }
-
-    if (id === 'modal-account') { $('#acc-target').value = ctx.account || 'savings'; syncAccountForm(); }
-
-    if (id === 'modal-outreach') {
-      const f = $('#form-outreach'); f.reset();
-      $('#out-title-h').textContent = ctx.row ? 'Редактировать запись' : 'Запись рассылки';
-      $('#out-date').value = todayISO();
-      if (ctx.row) Object.entries(ctx.row).forEach(([k, v]) => { if (f.elements[k]) f.elements[k].value = v ?? ''; });
-    }
-
-    if (id === 'modal-settings') {
-      const d = State.data, kb = (JSON.stringify(d).length / 1024).toFixed(1);
-      $('#storage-info').textContent = `${d.funnels.length} воронок · ${d.clients.length} клиентов · ${d.deals.length} сделок · ${d.operations.length} операций · ${kb} КБ`;
-      const t = $('#theme-toggle'); if (t) t.checked = document.documentElement.getAttribute('data-theme') === 'dark';
-    }
-
-    if (id === 'modal-search') { $('#global-search-input').value = ''; renderSearchResults('', $('#global-search-results'), true); }
-
-    openOverlay('#' + id);
-  }
-  function syncAccountForm() {
-    const t = $('#acc-target').value;
-    $('#account-goal-wrap').hidden = t !== 'savings';
-    $('#account-limit-wrap').hidden = t !== 'personal';
-    $('#acc-goal').value = State.data.accounts.savingsGoal;
-    $('#acc-limit').value = State.data.accounts.personalLimit;
-  }
-
-  /* ─── 8. РОУТИНГ ─── */
-  function navigate(screenId) {
-    if (!SCREENS.includes(screenId)) screenId = 'home';
-    if (!State.data.funnels.length && screenId !== 'home') ensureFunnel();
-    State.currentScreen = screenId;
-    closeDrawers();
-    $$('.screen').forEach(s => { const on = s.dataset.screen === screenId; s.hidden = !on; s.classList.toggle('is-active', on); });
-    $$('[data-nav]').forEach(b => b.classList.toggle('is-active', b.dataset.nav === screenId));
-    $('#topbar-title').textContent = $(`.screen[data-screen="${screenId}"]`)?.dataset.title || 'fr. CRM';
-    closeSheets(); hidePopover();
-    renderScreen(screenId);
-    history.replaceState(null, '', '#' + screenId);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-  const renderScreen = (id) => ({ home: renderHome, finance: renderFinance, tasks: renderTasks, analytics: renderAnalytics,
-    funnels: renderFunnels, kanban: renderKanban, clients: renderClients, outreach: renderOutreach }[id] || renderHome)();
-  function refresh() { renderGlobal(); renderScreen(State.currentScreen); renderOutreachStats(); refreshOpenDrawers(); }
-
-  /* ─── 9. ГЛОБАЛЬНЫЙ РЕНДЕР ─── */
-  function renderGlobal() {
-    const f = currentFunnel();
-    $('#top-funnel-icon').innerHTML = icon(f?.icon || 'i-pen');
-    $('#top-funnel-name').textContent = f?.name || '—';
-    $('#side-funnel-icon').innerHTML = icon(f?.icon || 'i-pen');
-    $('#side-funnel-name').textContent = f?.name || 'Нет воронки';
-    setBadge('#nav-badge-tasks', fTasks().filter(t => !t.done).length);
-    setBadge('#nav-badge-kanban', fDeals().filter(d => !d.archived).length);
-    setBadge('#nav-badge-outreach', fOutreach().filter(o => ['replied', 'interested'].includes(o.status)).length);
-    $('#bn-dot-tasks').hidden = !fTasks().some(t => !t.done && t.date <= todayISO());
-    setBadge('#notif-badge', computeNotifs().filter(n => !State.data.notifsRead.includes(n.id)).length);
-  }
-  function setBadge(sel, n) { const el = $(sel); if (!el) return; el.hidden = !n; el.textContent = n > 99 ? '99+' : n; }
-
-  function buildFunnelMenu() {
-    const list = $('#funnel-menu-list');
-    if (!State.data.funnels.length) { list.innerHTML = `<button class="fm-item" type="button" data-action="open-modal" data-modal="modal-funnel"><span class="fm-icon">${icon('i-plus')}</span>Создать воронку</button>`; return; }
-    list.innerHTML = State.data.funnels.map(f => `
-      <button class="fm-item ${f.id === State.currentFunnelId ? 'is-active' : ''}" type="button" data-funnel-switch="${f.id}">
-        <span class="fm-icon">${icon(f.icon || 'i-layers')}</span>${esc(f.name)}${f.id === State.currentFunnelId ? icon('i-check') : ''}
-      </button>`).join('');
-  }
-  function toggleFunnelMenu(anchor) {
-    const pop = $('#funnel-menu');
-    if (!pop.hidden) { hidePopover(); return; }
-    buildFunnelMenu(); pop.hidden = false;
-    const r = anchor.getBoundingClientRect();
-    pop.style.left = clamp(r.left, 8, window.innerWidth - 272) + 'px';
-    const below = r.bottom + 8;
-    pop.style.top = (below + 220 > window.innerHeight ? Math.max(8, r.top - 8 - Math.min(220, pop.offsetHeight)) : below) + 'px';
-  }
-  function switchFunnel(id) {
-    if (!State.data.funnels.some(f => f.id === id)) return;
-    State.currentFunnelId = id;
-    commit(d => { d.ui.currentFunnelId = id; });
-    populateClientSelects();
-    closeDrawers(); hidePopover(); renderGlobal(); renderScreen(State.currentScreen);
-    showToast(`Воронка «${currentFunnel().name}» активна`);
-  }
-
-  /* ─── 10. УВЕДОМЛЕНИЯ ─── */
-  function computeNotifs() {
-    const out = [], today = todayISO();
-    fTasks().filter(t => !t.done && t.date === today).forEach(t => out.push({ id: 'task-' + t.id, icon: 'i-clock', title: `Задача сегодня: ${t.title}`, sub: t.time ? `в ${t.time}` : 'без времени', time: 'сегодня', nav: 'tasks', taskDate: t.date }));
-    fTasks().filter(t => !t.done && t.date < today).forEach(t => out.push({ id: 'over-' + t.id, icon: 'i-flame', title: `Просрочено: ${t.title}`, sub: fmtDate(t.date), time: `${dayDiff(fromISO(t.date), new Date())} дн`, nav: 'tasks', taskDate: t.date }));
-    fClients().forEach(c => { const d = clientDebt(c.id); if (d > 0) out.push({ id: 'debt-' + c.id, icon: 'i-wallet', title: `Долг: ${c.name}`, sub: fmtMoney(d), time: 'ждёт', nav: 'clients', clientId: c.id }); });
-    fDeals().filter(d => !d.archived && dayDiff(new Date(d.stageChangedAt || d.createdAt), new Date()) > 7).forEach(d => out.push({ id: 'stuck-' + d.id, icon: 'i-kanban', title: `Сделка без движения: ${d.title}`, sub: STAGE_LABELS[d.stage], time: 'давно', nav: 'kanban', dealId: d.id }));
-    fOutreach().filter(o => ['replied', 'interested'].includes(o.status)).forEach(o => out.push({ id: 'reply-' + o.id, icon: 'i-send', title: `Ответ в рассылке: ${o.business}`, sub: o.nextStep || 'нужен следующий шаг', time: fmtDate(o.replyDate || o.date), nav: 'outreach', outreachId: o.id }));
-    return out.slice(0, 30);
-  }
-  function renderNotifs() {
-    const list = $('#notif-list'), read = State.data.notifsRead, items = computeNotifs();
-    list.innerHTML = '';
-    if (!items.length) { list.appendChild(emptyNode('i-bell', 'Тишина и порядок', 'Просроченных задач, долгов и забытых сделок нет.')); return; }
-    items.forEach(n => {
-      const node = $('#tpl-notif').content.cloneNode(true).firstElementChild;
-      node.classList.toggle('is-unread', !read.includes(n.id));
-      node.querySelector('.notif-ic').innerHTML = icon(n.icon, 'ic');
-      node.querySelector('.notif-text b').textContent = n.title;
-      node.querySelector('.notif-text i').textContent = n.sub;
-      node.querySelector('.notif-time').textContent = n.time;
-      node.addEventListener('click', () => {
-        commit(d => { if (!d.notifsRead.includes(n.id)) d.notifsRead.push(n.id); });
-        renderGlobal(); closeOverlay($('#drawer-notifs'));
-        if (n.taskDate) { State.tasks.cursor = fromISO(n.taskDate); State.tasks.view = 'day'; State.tasks.status = 'all'; }
-        navigate(n.nav);
-        if (n.clientId) openClientDrawer(n.clientId);
-        if (n.dealId) openDealDrawer(n.dealId);
-        if (n.outreachId) { State.outreach.search = State.data.outreach.find(o => o.id === n.outreachId)?.business || ''; renderOutreach(); }
-      });
-      list.appendChild(node);
-    });
-  }
-  function emptyNode(iconId, title, text, btn) {
-    const node = $('#tpl-empty').content.cloneNode(true).firstElementChild;
-    if (iconId) node.querySelector('.empty-ic').innerHTML = icon(iconId, 'ic');
-    node.querySelector('.empty-title').textContent = title;
-    node.querySelector('.empty-text').textContent = text;
-    const b = node.querySelector('.empty-btn');
-    if (btn) { b.textContent = btn.label; b.addEventListener('click', btn.fn); } else b.remove();
-    return node;
-  }
-
-  /* ─── 11. ПЕРИОДЫ ─── */
-  function getRange(period, offset = 0, anchor = new Date()) {
-    const a = anchor instanceof Date ? anchor : fromISO(anchor);
-    const y = a.getFullYear(), m = a.getMonth();
-    let start, end;
-    if (period === 'week') { start = addDays(mondayOf(a), offset * 7); end = addDays(start, 6); }
-    else if (period === 'month') { start = new Date(y, m + offset, 1); end = new Date(y, m + offset + 1, 0); }
-    else if (period === 'quarter') { const q = Math.floor(m / 3) * 3; start = new Date(y, q + offset * 3, 1); end = new Date(y, q + offset * 3 + 3, 0); }
-    else { start = new Date(y + offset, 0, 1); end = new Date(y + offset, 11, 31); }
-    return { start: startOfDay(start), end: startOfDay(end), sISO: iso(start), eISO: iso(end) };
-  }
-  function getBuckets(period, anchor = new Date()) {
-    const r = getRange(period, 0, anchor), n = period === 'week' ? 7 : period === 'month' ? 10 : 12;
-    const size = (dayDiff(r.start, r.end) + 1) / n;
-    return Array.from({ length: n }, (_, i) => {
-      const s = addDays(r.start, Math.floor(i * size)), e = addDays(r.start, Math.max(Math.floor(i * size), Math.floor((i + 1) * size) - 1));
-      return { sISO: iso(s), eISO: iso(e), label: period === 'year' ? MONTHS_SHORT[s.getMonth()] : `${s.getDate()}.${String(s.getMonth() + 1).padStart(2, '0')}`, income: 0, expense: 0 };
-    });
-  }
-  const bucketize = (ops, b) => { ops.forEach(o => { const x = b.find(b => o.date >= b.sISO && o.date <= b.eISO); if (x) x[o.type === 'income' ? 'income' : 'expense'] += num(o.amount); }); return b; };
-  const inRange = (d, r) => d >= r.sISO && d <= r.eISO;
-
-  /* ─── 12. ГЛАВНАЯ ─── */
-  function renderHome() {
-    const has = State.data.funnels.length > 0;
-    $('#onboarding').hidden = has; $('#dashboard').hidden = !has;
-    if (!has) return;
-    const now = new Date(), h = now.getHours(), f = currentFunnel();
-    $('#dash-greeting').textContent = h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';
-    $('#dash-date').textContent = `Сегодня · ${WEEKDAYS[(now.getDay() + 6) % 7]}, ${now.getDate()} ${MONTHS_GEN[now.getMonth()]}`;
-    const activeDeals = fDeals().filter(d => !d.archived);
-    const activeClients = fClients().filter(c => c.status === 'active').length;
-    $('#dash-funnel-label').innerHTML = `${icon(f?.icon || 'i-pen')}<span>${esc(f?.name || '—')} · ${fClients().length} контактов · ${activeDeals.length} сделок в работе</span>`;
-
-    const monthR = getRange('month');
-    const mOps = fOps().filter(o => o.account === 'business' && inRange(o.date, monthR));
-    const mProfit = mOps.reduce((s, o) => s + (o.type === 'income' ? num(o.amount) : -num(o.amount)), 0);
-    $('#home-stats').innerHTML = [
-      ['i-users', activeClients, 'активных клиентов'],
-      ['i-kanban', activeDeals.length, 'сделок в работе'],
-      ['i-tasks', fTasks().filter(t => t.date === todayISO() && !t.done).length, 'задач на сегодня'],
-      ['i-wallet', fmtMoney(mProfit), 'прибыль месяца']
-    ].map(([ic, v, l], i) => `<span class="stat-chip" style="animation-delay:${i * 60}ms"><span class="stat-chip-ic">${icon(ic)}</span><b>${esc(String(v))}</b><span>${l}</span></span>`).join('');
-
-    const ops = fOps();
-    const sav = ops.filter(o => o.account === 'savings').reduce((s, o) => s + (o.type === 'income' ? num(o.amount) : -num(o.amount)), 0);
-    const goal = num(State.data.accounts.savingsGoal) || 1;
-    $('#savings-balance').textContent = fmtMoney(sav);
-    $('#savings-goal-label').textContent = `Цель: ${fmtMoney(goal)}`;
-    $('#savings-progress').style.width = clamp(sav / goal * 100, 0, 100) + '%';
-    $('#savings-left').textContent = goal - sav > 0 ? `Не хватает ${fmtMoney(goal - sav)}` : 'Цель достигнута';
-
-    const spent = ops.filter(o => o.account === 'personal' && o.type === 'expense' && inRange(o.date, monthR)).reduce((s, o) => s + num(o.amount), 0);
-    const limit = num(State.data.accounts.personalLimit) || 1;
-    $('#personal-spent').textContent = fmtMoney(spent);
-    $('#personal-limit-label').textContent = `Лимит на месяц: ${fmtMoney(limit)}`;
-    $('#personal-progress').style.width = clamp(spent / limit * 100, 0, 100) + '%';
-    const p = $('#personal-left');
-    p.textContent = limit - spent >= 0 ? `Осталось ${fmtMoney(limit - spent)}` : `Перерасход ${fmtMoney(spent - limit)}`;
-    p.classList.toggle('is-over', limit - spent < 0);
-
-    const bIn = mOps.filter(o => o.type === 'income').reduce((s, o) => s + num(o.amount), 0);
-    const bOut = mOps.filter(o => o.type === 'expense').reduce((s, o) => s + num(o.amount), 0);
-    $('#business-profit').textContent = fmtMoney(bIn - bOut);
-    $('#business-income').textContent = fmtMoney(bIn);
-    $('#business-expense').textContent = fmtMoney(bOut);
-
-    const items = [];
-    fTasks().filter(t => t.date === todayISO()).forEach(t => items.push({ min: t.time ? toMin(t.time) : 540, type: 'task', done: t.done, title: t.title, meta: `${t.time || 'весь день'} · ${CX_LABELS[t.complexity]}${t.clientId ? ' · ' + clientName(t.clientId) : ''}` }));
-    fOps().filter(o => o.date === todayISO()).forEach(o => { const d = new Date(o.createdAt); items.push({ min: d.getHours() * 60 + d.getMinutes(), type: 'pay', title: `${o.type === 'income' ? 'Получено' : 'Потрачено'} ${fmtMoney(o.amount)}`, meta: `${o.sender} → ${o.recipient}${o.clientId ? ' · ' + clientName(o.clientId) : ''}` }); });
-    fDeals().filter(d => d.startDate === todayISO() && !d.archived).forEach(d => items.push({ min: 540, type: 'deal', title: `Старт сделки: ${d.title}`, meta: `${STAGE_LABELS[d.stage]} · ${fmtMoney(d.amount)}` }));
-    items.sort((a, b) => a.min - b.min);
-    $('#today-count').textContent = items.length;
-    const tl = $('#today-list'); tl.innerHTML = '';
-    if (!items.length) tl.appendChild(emptyNode('i-sun', 'Сегодня спокойно', 'Задач и платежей на сегодня нет.', { label: '＋ Задача', fn: () => openModal('modal-task', { date: todayISO() }) }));
-    else {
-      const nowMin = now.getHours() * 60 + now.getMinutes(); let placed = false;
-      const line = () => { const d = document.createElement('div'); d.className = 'now-line'; d.innerHTML = `<span class="now-time">${minToTime(nowMin)}</span>`; return d; };
-      items.forEach((it, i) => {
-        if (!placed && it.min > nowMin) { tl.appendChild(line()); placed = true; }
-        const row = document.createElement('div');
-        row.className = `tl-item tl-item--${it.type}${it.done ? ' is-done' : ''}`;
-        row.style.animationDelay = (i * 50) + 'ms';
-        row.innerHTML = `<span class="tl-time">${minToTime(it.min)}</span><span class="tl-dot"></span><div><p class="tl-title">${esc(it.title)}</p><p class="tl-meta">${esc(it.meta)}</p></div>`;
-        tl.appendChild(row);
-      });
-      if (!placed) tl.appendChild(line());
-    }
-    syncCarouselDots();
-  }
-  function syncCarouselDots() {
-    const t = $('#accounts-track'); if (!t || !t.children.length) return;
-    const max = t.scrollWidth - t.clientWidth;
-    const idx = max > 4 ? clamp(Math.round(t.scrollLeft / (t.children[0].getBoundingClientRect().width + 14)), 0, 2) : 0;
-    $$('#accounts-dots .carousel-dot').forEach((d, i) => d.classList.toggle('is-active', i === idx));
-  }
-  function initAccountsCarousel() {
-    const t = $('#accounts-track'); if (!t) return;
-    t.addEventListener('scroll', debounce(syncCarouselDots, 50), { passive: true });
-    $('#accounts-dots')?.addEventListener('click', e => {
-      const dot = e.target.closest('[data-slide]'); if (!dot) return;
-      const i = +dot.dataset.slide, card = t.children[i]; if (!card) return;
-      t.scrollTo({ left: card.offsetLeft - t.offsetLeft - 4, behavior: 'smooth' });
-      $$('#accounts-dots .carousel-dot').forEach((d, k) => d.classList.toggle('is-active', k === i));
-    });
-    window.addEventListener('resize', debounce(syncCarouselDots, 120));
-  }
-
-  /* ─── 13. ФИНАНСЫ ─── */
-  function renderFinance() {
-    const { account, period, type, search } = State.fin;
-    const anchor = fromISO(State.fin.anchor || todayISO());
-    $$('#fin-account-switch button').forEach(b => b.classList.toggle('is-active', b.dataset.finAccount === account));
-    $$('#fin-period button').forEach(b => b.classList.toggle('is-active', b.dataset.finPeriod === period));
-    $$('#fin-type-filter .chip').forEach(b => b.classList.toggle('is-active', b.dataset.finType === type));
-    const r = getRange(period, 0, anchor), prev = getRange(period, -1, anchor);
-    $('#fin-sub').textContent = `${account === 'business' ? 'Бизнес-счёт' : account === 'personal' ? 'Личный счёт' : 'Сбережения'} · ${fmtDate(r.sISO)} — ${fmtDateFull(r.eISO)}`;
-
-    const ops = fOps().filter(o => o.account === account);
-    const cur = ops.filter(o => inRange(o.date, r)), prv = ops.filter(o => inRange(o.date, prev));
-    const sum = (a, t) => a.filter(o => o.type === t).reduce((s, o) => s + num(o.amount), 0);
-    const income = sum(cur, 'income'), expense = sum(cur, 'expense'), profit = income - expense;
-    const pProfit = sum(prv, 'income') - sum(prv, 'expense');
-    $('#fin-profit').textContent = fmtMoney(profit);
-    const delta = pProfit !== 0 ? (profit - pProfit) / Math.abs(pProfit) * 100 : (profit > 0 ? 100 : 0);
-    const dEl = $('#fin-profit-delta');
-    dEl.classList.toggle('is-up', delta >= 0); dEl.classList.toggle('is-down', delta < 0);
-    dEl.querySelector('use').setAttribute('href', delta >= 0 ? '#i-arr-up' : '#i-arr-down');
-    dEl.querySelector('b').textContent = `${delta >= 0 ? '+' : ''}${Math.round(delta)}%`;
-    const buckets = bucketize(cur, getBuckets(period, anchor));
-    $('#fin-income').textContent = fmtMoney(income);
-    $('#fin-expense').textContent = fmtMoney(expense);
-    const maxBar = Math.max(1, ...buckets.map(b => Math.max(b.income, b.expense)));
-    $('#fin-income-bars').innerHTML = buckets.map((b, i) => `<i style="height:${Math.max(5, b.income / maxBar * 100)}%;animation-delay:${i * 40}ms" title="${fmtMoney(b.income)}"></i>`).join('');
-    $('#fin-expense-bars').innerHTML = buckets.map((b, i) => `<i style="height:${Math.max(5, b.expense / maxBar * 100)}%;animation-delay:${i * 40}ms" title="${fmtMoney(b.expense)}"></i>`).join('');
-    $('#fin-spark').innerHTML = sparkSVG(buckets.map(b => b.income - b.expense));
-
-    const q = search.trim().toLowerCase();
-    let rows = cur.filter(o => type === 'all' || o.type === type);
-    if (q) rows = rows.filter(o => [o.sender, o.recipient, o.note, CAT_LABELS[o.category], clientName(o.clientId)].join(' ').toLowerCase().includes(q));
-    rows.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt - a.createdAt);
-    $('#ops-count').textContent = rows.length;
-    $('#ops-tbody').innerHTML = rows.map((o, i) => `
-      <tr data-op-id="${o.id}">
-        <td data-label="№" class="td-num">${String(i + 1).padStart(2, '0')}</td>
-        <td data-label="Отправитель"><span class="cell-main">${esc(o.sender)}</span>${o.clientId ? `<span class="cell-sub">${esc(clientName(o.clientId))}</span>` : ''}</td>
-        <td data-label="Получатель">${esc(o.recipient)}</td>
-        <td data-label="Сумма"><span class="amount ${o.type === 'income' ? 'amount-in' : 'amount-out'}">${o.type === 'income' ? '+' : '−'}${fmtMoney(o.amount)}</span></td>
-        <td data-label="Дата" class="td-num">${fmtDate(o.date)}</td>
-        <td data-label="Примечание"><span class="notes-cell" style="display:inline-block;max-width:180px">${esc(o.note || '—')}</span><span class="cat-chip">${CAT_LABELS[o.category] || 'Прочее'}</span></td>
-        <td class="td-actions"><div class="row-actions">
-          <button class="icon-btn icon-btn--sm" type="button" data-op-edit="${o.id}" title="Редактировать">${icon('i-edit', 'ic')}</button>
-          <button class="icon-btn icon-btn--sm act-del" type="button" data-op-del="${o.id}" title="Удалить">${icon('i-trash', 'ic')}</button>
-        </div></td>
-      </tr>`).join('');
-    $('#ops-table').hidden = !rows.length;
-    const ew = $('#ops-empty'); ew.innerHTML = '';
-    if (!rows.length) ew.appendChild(emptyNode('i-wallet', 'Операций в этом периоде нет', 'Добавьте доход или расход — он сразу появится в таблице и на графиках.', { label: '＋ Добавить операцию', fn: () => openModal('modal-operation', { account }) }));
-  }
-  function focusOperationInFinance(op) {
-    State.fin.account = op.account || 'business';
-    State.fin.type = 'all';
-    State.fin.search = '';
-    const inp = $('#fin-search'); if (inp) inp.value = '';
-    State.fin.anchor = op.date || todayISO();
-  }
-  function sparkSVG(v) {
-    const W = 100, H = 40, max = Math.max(1, ...v.map(Math.abs));
-    const pts = v.map((x, i) => [i / Math.max(1, v.length - 1) * W, H - 6 - (x / max) * (H - 14)]);
-    const line = pts.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ');
-    return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><linearGradient id="spg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--blue-600)" stop-opacity=".28"/><stop offset="1" stop-color="var(--blue-600)" stop-opacity="0"/></linearGradient></defs>
-      <polygon points="0,${H} ${line} ${W},${H}" fill="url(#spg)"/><polyline points="${line}" fill="none" stroke="var(--blue-600)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
-  }
-  function initFinanceSwipe() {
-    const s = $('#screen-finance'); if (!s) return; let x0 = 0, y0 = 0;
-    s.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
-    s.addEventListener('touchend', e => {
-      const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
-      if (Math.abs(dx) < 64 || Math.abs(dy) > 70 || e.target.closest('input, select, textarea, .table-wrap--hscroll')) return;
-      const next = dx > 0 ? 'personal' : 'business';
-      if (next !== State.fin.account) { State.fin.account = next; renderFinance(); }
-    }, { passive: true });
-  }
-
-  /* ─── 14. ЗАДАЧИ ─── */
-  function renderTasks() {
-    const T = State.tasks, c = T.cursor;
-    $$('#tasks-view button').forEach(b => b.classList.toggle('is-active', b.dataset.tasksView === T.view));
-    $$('#tasks-complexity .chip').forEach(b => b.classList.toggle('is-active', b.dataset.taskCx === T.complexity));
-    $$('#tasks-status button').forEach(b => b.classList.toggle('is-active', b.dataset.taskStatus === T.status));
-    $('#tasks-priority').value = T.priority;
-    $('#tasks-month-label').textContent = `${MONTHS[c.getMonth()]} ${c.getFullYear()}`;
-    const all = fTasks(), active = all.filter(t => !t.done).length;
-    $('#tasks-sub').textContent = `${active} активных · ${all.length - active} выполнено`;
-    const byDay = {}; all.forEach(t => byDay[t.date] = (byDay[t.date] || 0) + 1);
-    const dots = n => '<span class="dp-dots">' + '<i></i>'.repeat(Math.min(3, n || 0)) + '</span>';
-    const cal = $('#tasks-calendar');
-    if (T.view === 'month') {
-      const start = mondayOf(new Date(c.getFullYear(), c.getMonth(), 1));
-      let html = '<div class="month-grid">' + WEEKDAYS.map(w => `<span class="mg-head">${w}</span>`).join('');
-      for (let i = 0; i < 42; i++) {
-        const d = addDays(start, i), di = iso(d);
-        html += `<button type="button" class="mg-cell${d.getMonth() !== c.getMonth() ? ' is-other' : ''}${di === todayISO() ? ' is-today' : ''}${di === iso(c) ? ' is-active' : ''}" data-cal-date="${di}">${d.getDate()}<span class="mg-dots">${'<i></i>'.repeat(Math.min(3, byDay[di] || 0))}</span></button>`;
-      }
-      cal.innerHTML = html + '</div>';
-    } else if (T.view === 'week') {
-      const start = mondayOf(c);
-      cal.innerHTML = '<div class="week-strip">' + Array.from({ length: 7 }, (_, i) => {
-        const d = addDays(start, i), di = iso(d);
-        return `<button type="button" class="day-pill${di === iso(c) ? ' is-active' : ''}${di === todayISO() ? ' is-today' : ''}" data-cal-date="${di}"><span class="dp-week">${WEEKDAYS[i]}</span><span class="dp-num">${d.getDate()}</span>${dots(byDay[di])}</button>`;
-      }).join('') + '</div>';
-    } else cal.innerHTML = `<p class="day-head">${WEEKDAYS[(c.getDay() + 6) % 7].toUpperCase()}, ${c.getDate()} ${MONTHS_GEN[c.getMonth()]} · ${byDay[iso(c)] || 0} задач</p>`;
-
-    let list = all.slice();
-    if (T.view === 'day') list = list.filter(t => t.date === iso(c));
-    else if (T.view === 'week') { const s = iso(mondayOf(c)), e = iso(addDays(mondayOf(c), 6)); list = list.filter(t => t.date >= s && t.date <= e); }
-    else list = list.filter(t => t.date.startsWith(`${c.getFullYear()}-${String(c.getMonth() + 1).padStart(2, '0')}`));
-    if (T.status === 'active') list = list.filter(t => !t.done);
-    if (T.status === 'done') list = list.filter(t => t.done);
-    if (T.complexity !== 'all') list = list.filter(t => t.complexity === T.complexity);
-    if (T.priority !== 'all') list = list.filter(t => t.priority === T.priority);
-    const q = T.search.trim().toLowerCase();
-    if (q) list = list.filter(t => (t.title + ' ' + (t.description || '')).toLowerCase().includes(q));
-    list.sort((a, b) => a.date.localeCompare(b.date) || (a.time || '99:99').localeCompare(b.time || '99:99'));
-    const wrap = $('#tasks-list'); wrap.innerHTML = '';
-    if (!list.length) wrap.appendChild(emptyNode('i-tasks', 'Задач не найдено', 'Создайте задачу — она сразу попадёт в KPI аналитики.', { label: '＋ Новая задача', fn: () => openModal('modal-task', { date: iso(c) }) }));
-    else wrap.innerHTML = list.map((t, i) => `
-      <article class="task-card prio-${t.priority}${t.done ? ' is-done' : ''}" style="animation-delay:${Math.min(i, 8) * 45}ms">
-        <button class="task-check" type="button" data-task-toggle="${t.id}" title="${t.done ? 'Вернуть в работу' : 'Выполнить'}">${icon('i-check', 'ic')}</button>
-        <div><p class="task-title">${esc(t.title)}</p>
-          <div class="task-meta"><span>${icon('i-calendar', 'ic ic-xs')} ${fmtDate(t.date)}${t.time ? ' · ' + t.time : ''}</span>
-            <span class="cx-chip cx-chip--${t.complexity}">${CX_LABELS[t.complexity]}</span>
-            ${['high', 'critical'].includes(t.priority) ? `<span class="task-flag">${icon('i-flag', 'ic ic-xs')}${PRIO_LABELS[t.priority]}</span>` : ''}
-            ${t.clientId ? `<button class="task-client" type="button" data-client-open="${t.clientId}">${esc(clientName(t.clientId))}</button>` : ''}
-          </div></div>
-        <div class="task-actions">
-          <button class="icon-btn icon-btn--sm" type="button" data-task-edit="${t.id}" title="Редактировать">${icon('i-edit', 'ic')}</button>
-          <button class="icon-btn icon-btn--sm act-del" type="button" data-task-del="${t.id}" title="Удалить">${icon('i-trash', 'ic')}</button>
-        </div>
-      </article>`).join('');
-    renderAllEvents();
-  }
-  function renderAllEvents() {
-    const wrap = $('#all-events-list'), from = iso(addDays(new Date(), -7)), to = iso(addDays(new Date(), 21)), map = {};
-    const push = (d, i) => { if (d >= from && d <= to) (map[d] = map[d] || []).push(i); };
-    fTasks().forEach(t => push(t.date, { type: 'task', icon: t.done ? 'i-check' : 'i-tasks', title: t.title, sub: `${CX_LABELS[t.complexity]} · ${PRIO_LABELS[t.priority]} приоритет`, time: t.time || '' }));
-    fDeals().filter(d => !d.archived).forEach(d => push(d.startDate, { type: 'deal', icon: 'i-kanban', title: d.title, sub: `${STAGE_LABELS[d.stage]} · ${fmtMoney(d.amount)}`, time: '' }));
-    fOps().forEach(o => push(o.date, { type: 'pay', icon: o.type === 'income' ? 'i-arr-up' : 'i-arr-down', title: `${o.sender} → ${o.recipient}`, sub: `${o.type === 'income' ? '+' : '−'}${fmtMoney(o.amount)}${o.clientId ? ' · ' + clientName(o.clientId) : ''}`, time: '' }));
-    const dates = Object.keys(map).sort();
-    if (!dates.length) { wrap.innerHTML = ''; wrap.appendChild(emptyNode('i-calendar', 'Событий в ближайшие 3 недели нет', 'Задачи, сделки и платежи собираются здесь автоматически.')); return; }
-    wrap.innerHTML = dates.slice(0, 14).map(d => {
-      const label = d === todayISO() ? `Сегодня · ${fmtDate(d)}` : d === iso(addDays(new Date(), 1)) ? `Завтра · ${fmtDate(d)}` : fmtDateFull(d);
-      return `<div class="ev-group"><p class="ev-date">${label}</p>` + map[d].slice(0, 8).map(i => `
-        <div class="ev-item"><span class="ev-ic ev-ic--${i.type}">${icon(i.icon)}</span><span class="ev-text"><b>${esc(i.title)}</b><i>${esc(i.sub)}</i></span><span class="ev-time">${i.time || ''}</span></div>`).join('') + '</div>';
-    }).join('');
-  }
-
-  /* ─── 15. АНАЛИТИКА ─── */
-  function renderAnalytics() {
-    const period = State.analytics.period; $('#ana-period').value = period;
-    const r = getRange(period);
-    const completed = fDeals().filter(d => d.archived && d.completedAt);
-    const avg = completed.length ? completed.reduce((s, d) => s + Math.max(1, dayDiff(new Date(d.createdAt), new Date(d.completedAt))), 0) / completed.length : 0;
-    $('#ana-avg-days').textContent = completed.length ? (Math.round(avg * 10) / 10).toString().replace('.', ',') : '—';
-    $('#ana-avg-sub').textContent = completed.length ? `по ${completed.length} завершённым · ${fmtMoney(completed.reduce((s, d) => s + num(d.amount), 0))}` : 'завершите первую сделку на канбане';
-    $('#ana-sales-chart').innerHTML = salesChartSVG(bucketize(fOps().filter(o => o.account === 'business' && inRange(o.date, r)), getBuckets(period)));
-    const tasks = fTasks().filter(t => inRange(t.date, r)), done = tasks.filter(t => t.done).length;
-    const pct = tasks.length ? Math.round(done / tasks.length * 100) : 0;
-    $('#kpi-ring').setAttribute('stroke-dasharray', `${pct} 100`);
-    $('#kpi-percent').textContent = pct + '%'; $('#kpi-done').textContent = done; $('#kpi-total').textContent = tasks.length;
-    $('#kpi-sub').textContent = tasks.length ? `осталось ${tasks.length - done}` : 'задач в периоде нет';
-    const active = fDeals().filter(d => !d.archived);
-    const maxS = Math.max(1, ...STAGES.map(s => active.filter(d => d.stage === s).length));
-    $('#ana-funnel-bars').innerHTML = STAGES.map(s => {
-      const ds = active.filter(d => d.stage === s);
-      return `<div class="stage-bar-row"><span class="sb-label">${STAGE_LABELS[s]}</span><span class="sb-track"><span class="sb-fill" style="--sb:${STAGE_COLORS[s]};width:${ds.length / maxS * 100}%"></span></span><span class="sb-val">${ds.length} · ${fmtShort(ds.reduce((a, d) => a + num(d.amount), 0))} ₽</span></div>`;
-    }).join('');
-    buildReport(period, r, { completed, avg, tasks, done, pct, active });
-  }
-  function salesChartSVG(b) {
-    const W = 640, H = 190, P = { l: 40, r: 8, t: 12, b: 26 }, iw = W - P.l - P.r, ih = H - P.t - P.b;
-    const pr = b.map(x => x.income - x.expense), max = Math.max(1, ...b.map(x => Math.max(x.income, x.expense)), ...pr.map(Math.abs));
-    const step = iw / b.length, y = v => P.t + ih - (v / max) * ih;
-    let grid = '';
-    for (let i = 0; i <= 4; i++) { const v = max * i / 4, yy = y(v); grid += `<line x1="${P.l}" y1="${yy}" x2="${W - P.r}" y2="${yy}" stroke="var(--line)" stroke-width="1" ${i ? 'stroke-dasharray="3 4"' : ''}/><text x="${P.l - 6}" y="${yy + 3}" text-anchor="end">${fmtShort(v)}</text>`; }
-    const bars = b.map((x, i) => { const bx = P.l + i * step + step * .18, bw = step * .26;
-      return `<rect x="${bx.toFixed(1)}" y="${y(x.income).toFixed(1)}" width="${bw.toFixed(1)}" height="${(P.t + ih - y(x.income)).toFixed(1)}" rx="3" fill="#0E9F6E" opacity=".85"><title>Выручка: ${fmtMoney(x.income)}</title></rect><rect x="${(bx + bw + 2).toFixed(1)}" y="${y(x.expense).toFixed(1)}" width="${bw.toFixed(1)}" height="${(P.t + ih - y(x.expense)).toFixed(1)}" rx="3" fill="#E11D48" opacity=".8"><title>Расходы: ${fmtMoney(x.expense)}</title></rect>`; }).join('');
-    const pts = pr.map((v, i) => [P.l + i * step + step / 2, y(Math.max(0, v))]);
-    return `<svg viewBox="0 0 ${W} ${H}">${grid}${bars}<polyline points="${pts.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="var(--blue-600)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>${pts.map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3" fill="var(--blue-600)"/>`).join('')}${b.map((x, i) => (b.length > 8 && i % 2) ? '' : `<text x="${(P.l + i * step + step / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle">${x.label}</text>`).join('')}</svg>`;
-  }
-  function buildReport(period, r, m) {
-    const ops = fOps().filter(o => o.account === 'business' && inRange(o.date, r));
-    const income = ops.filter(o => o.type === 'income').reduce((s, o) => s + num(o.amount), 0);
-    const expense = ops.filter(o => o.type === 'expense').reduce((s, o) => s + num(o.amount), 0);
-    const prev = getRange(period, -1), pOps = fOps().filter(o => o.account === 'business' && inRange(o.date, prev));
-    const pP = pOps.filter(o => o.type === 'income').reduce((s, o) => s + num(o.amount), 0) - pOps.filter(o => o.type === 'expense').reduce((s, o) => s + num(o.amount), 0);
-    const profit = income - expense, delta = pP !== 0 ? Math.round((profit - pP) / Math.abs(pP) * 100) : 0;
-    const out = fOutreach(), sent = out.filter(o => o.status !== 'draft').length;
-    const replied = out.filter(o => ['replied', 'interested', 'client'].includes(o.status)).length;
-    const interest = out.filter(o => ['interested', 'client'].includes(o.status)).length;
-    const top = fClients().map(c => ({ c, p: getClientTotalPaid(c.id) })).sort((a, b) => b.p - a.p)[0];
-    const pn = { week: 'неделю', month: 'месяц', quarter: 'квартал', year: 'год' }[period], f = currentFunnel();
-    const doneSum = m.completed.reduce((s, d) => s + num(d.amount), 0);
-    const lines = [
-      [`Воронка «${f?.name}» · отчёт за ${pn} (${fmtDate(r.sISO)} — ${fmtDate(r.eISO)}).`, `<b>Воронка «${esc(f?.name)}»</b> · отчёт за ${pn} (${fmtDate(r.sISO)} — ${fmtDate(r.eISO)}).`],
-      [`Выручка ${fmtMoney(income)}, расходы ${fmtMoney(expense)}, прибыль ${fmtMoney(profit)} (${delta >= 0 ? '+' : ''}${delta}% к прошлому периоду).`, `Выручка <b>${fmtMoney(income)}</b>, расходы <b>${fmtMoney(expense)}</b>, прибыль <b>${fmtMoney(profit)}</b> (${delta >= 0 ? '+' : ''}${delta}%).`],
-      [`В работе ${m.active.length} сделок на ${fmtMoney(m.active.reduce((s, d) => s + num(d.amount), 0))}. Завершено ${m.completed.length} на ${fmtMoney(doneSum)}.`, `В работе <b>${m.active.length}</b> сделок. Завершено <b>${m.completed.length}</b> на <b>${fmtMoney(doneSum)}</b>.`],
-      [`KPI задач: ${m.done} из ${m.tasks.length} (${m.pct}%). Активных клиентов: ${fClients().filter(c => c.status === 'active').length}.`, `KPI задач: <b>${m.done} из ${m.tasks.length}</b> (${m.pct}%). Активных клиентов: <b>${fClients().filter(c => c.status === 'active').length}</b>.`],
-      [`Рассылки: всего ${out.length}, отправлено ${sent}, ответов ${replied}, есть интерес ${interest}.`, `Рассылки: всего <b>${out.length}</b>, отправлено <b>${sent}</b>, ответов <b>${replied}</b>, есть интерес <b>${interest}</b>.`],
-      [top && top.p > 0 ? `Ключевой клиент: ${top.c.name} — оплачено ${fmtMoney(top.p)}.` : 'Ключевой клиент пока не определён — проведите первый платёж.', top && top.p > 0 ? `Ключевой клиент: <b>${esc(top.c.name)}</b> — оплачено <b>${fmtMoney(top.p)}</b>.` : 'Ключевой клиент пока не определён — проведите первый платёж.']
-    ];
-    $('#report-text').innerHTML = lines.map(l => `<p>${l[1]}</p>`).join('');
-    State.reportPlain = lines.map(l => l[0]).join('\n');
-  }
-
-  /* ─── 16. МУЛЬТИВОРОНКИ ─── */
-  function renderFunnels() {
-    const cards = State.data.funnels.map((f, i) => {
-      const cl = State.data.clients.filter(c => c.funnelId === f.id).length;
-      const dl = State.data.deals.filter(d => d.funnelId === f.id && !d.archived).length;
-      const rev = State.data.operations.filter(o => o.funnelId === f.id && o.account === 'business' && o.type === 'income').reduce((s, o) => s + num(o.amount), 0);
-      const act = f.id === State.currentFunnelId;
-      return `<article class="funnel-card${act ? ' is-active' : ''}" style="--fc:${FUNNEL_COLORS[f.color] || '#1D35F5'};animation-delay:${i * 70}ms">
-        <div class="fc-head"><span class="fc-icon">${icon(f.icon || 'i-layers', 'ic')}</span><h3>${esc(f.name)}</h3>${act ? '<span class="fc-badge">Активна</span>' : ''}</div>
-        <p class="fc-desc">${esc(f.description || 'Без описания')}</p>
-        <div class="fc-stats"><div><b>${cl}</b><span>клиентов</span></div><div><b>${dl}</b><span>сделок</span></div><div><b>${fmtShort(rev)} ₽</b><span>выручка</span></div></div>
-        <div class="fc-actions">${act ? '' : `<button class="btn btn-primary btn-sm" type="button" data-funnel-activate="${f.id}">Сделать активной</button>`}
-          <button class="btn btn-soft btn-sm" type="button" data-funnel-open="${f.id}">${icon('i-kanban')}Канбан</button>
-          <button class="icon-btn icon-btn--sm" type="button" data-funnel-edit="${f.id}" title="Редактировать">${icon('i-edit', 'ic')}</button>
-          <button class="icon-btn icon-btn--sm act-del" type="button" data-funnel-del="${f.id}" title="Удалить">${icon('i-trash', 'ic')}</button></div>
-      </article>`;
-    });
-    if (State.data.funnels.length < MAX_FUNNELS) cards.push(`<button class="funnel-create-card" type="button" data-action="open-modal" data-modal="modal-funnel"><span>${icon('i-plus', 'ic')}Создать воронку<br><small style="font-weight:600;color:var(--muted)">осталось ${MAX_FUNNELS - State.data.funnels.length} из ${MAX_FUNNELS}</small></span></button>`);
-    $('#funnels-grid').innerHTML = cards.join('');
-    $('#funnel-limit').hidden = State.data.funnels.length < MAX_FUNNELS;
-    $('#btn-new-funnel').disabled = State.data.funnels.length >= MAX_FUNNELS;
-  }
-  function deleteFunnel(id) {
-    const f = State.data.funnels.find(x => x.id === id); if (!f) return;
-    askConfirm(`Удалить воронку «${f.name}»?`, 'Вместе с ней удалятся все её клиенты, сделки, задачи, операции и рассылки.', () => {
-      removeWithUndo(`Воронка «${f.name}» удалена`, d => {
-        d.funnels = d.funnels.filter(x => x.id !== id);
-        ['clients', 'deals', 'tasks', 'operations', 'outreach'].forEach(k => d[k] = d[k].filter(x => x.funnelId !== id));
-        if (State.currentFunnelId === id) State.currentFunnelId = d.funnels[0]?.id || null;
-      });
-      if (!State.data.funnels.length) navigate('home');
-    });
-  }
-
-  /* ─── 17. КАНБАН ─── */
-  function renderKanban() {
-    const f = currentFunnel(), all = fDeals();
-    const active = all.filter(d => !d.archived);
-    const archived = all.filter(d => d.archived).sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
-    $('#kanban-title').textContent = f ? `${f.name} · Воронка` : 'Воронка продаж';
-    $('#kanban-sub').textContent = `${active.length} в работе · pipeline ${fmtMoney(active.reduce((s, d) => s + num(d.amount), 0))}`;
-    $('#completed-count').textContent = archived.length;
-    const cs = $('#completed-sum'); if (cs) cs.textContent = fmtMoney(archived.reduce((s, d) => s + num(d.amount), 0));
-    $('#kanban-board').hidden = State.kanban.showCompleted;
-    $('#kanban-completed').hidden = !State.kanban.showCompleted;
-
-    const q = State.kanban.search.trim().toLowerCase();
-    const match = d => !q || (d.title + ' ' + clientName(d.clientId) + ' ' + (d.service || '')).toLowerCase().includes(q);
-    STAGES.forEach(stage => {
-      const col = $(`.kanban-col[data-stage="${stage}"]`); if (!col) return;
-      const ds = active.filter(d => d.stage === stage && match(d));
-      col.querySelector('[data-col-count]').textContent = ds.length;
-      col.querySelector('[data-col-sum]').textContent = fmtShort(ds.reduce((s, d) => s + num(d.amount), 0)) + ' ₽';
-      const idx = STAGES.indexOf(stage), prev = STAGES[idx - 1], next = STAGES[idx + 1];
-      col.querySelector('.kanban-drop').innerHTML = ds.map((d, i) => `
-        <article class="deal-card" draggable="true" data-deal-id="${d.id}" style="animation-delay:${i * 45}ms">
-          <div class="dc-top">
-            ${d.clientId ? `<button class="dc-client" type="button" data-client-open="${d.clientId}">${esc(clientName(d.clientId))}</button>` : '<span class="dc-client dc-client--none">Без клиента</span>'}
-            ${icon('i-grip', 'ic ic-xs dc-grip')}
-          </div>
-          <h4 class="dc-title">${esc(d.title)}</h4>
-          <div class="dc-bottom">
-            <span class="dc-amount">${fmtMoney(d.amount)}</span>
-            <span class="dc-days">${dayDiff(new Date(d.stageChangedAt || d.createdAt), new Date())} дн</span>
-            ${d.paid ? '<span class="dc-paid">оплачено</span>' : ''}
-            <span class="dc-nav">
-              ${prev ? `<button class="dc-prev" type="button" data-deal-prev="${d.id}" title="Назад: ${STAGE_LABELS[prev]}">${icon('i-chev-left', 'ic')}</button>` : ''}
-              ${next ? `<button class="dc-next" type="button" data-deal-next="${d.id}" title="Вперёд: ${STAGE_LABELS[next]}">${icon('i-chev-right', 'ic')}</button>` : ''}
-            </span>
-          </div>
-        </article>`).join('') || '<div style="padding:14px 6px;text-align:center;color:var(--muted);font-size:11.5px;font-weight:600">Перетащите сделку сюда</div>';
-    });
-
-    const cl = $('#completed-list'); cl.innerHTML = '';
-    if (!archived.length) cl.appendChild(emptyNode('i-flag', 'Завершённых сделок пока нет', 'Нажмите «Завершить сделку» — сумма и доход попадут в Финансы и Аналитику.'));
-    else cl.innerHTML = archived.map(d => `
-      <div class="completed-item">
-        <span class="ev-ic ev-ic--pay">${icon('i-check')}</span>
-        <span class="ci-text"><b>${esc(d.title)}</b><i>${esc(clientName(d.clientId))} · ${fmtDate(iso(new Date(d.completedAt)))} · ${Math.max(1, dayDiff(new Date(d.createdAt), new Date(d.completedAt)))} дн</i></span>
-        <span class="amount amount-in">${fmtMoney(d.amount)}</span>
-        <button class="btn btn-soft btn-sm" type="button" data-deal-restore="${d.id}">${icon('i-undo')}Вернуть</button>
-        <button class="icon-btn icon-btn--sm act-del" type="button" data-deal-del="${d.id}" title="Удалить">${icon('i-trash', 'ic')}</button>
-      </div>`).join('');
-  }
-  function moveDeal(id, stage) {
-    const d = dealById(id);
-    if (!d || !STAGES.includes(stage) || d.stage === stage) return;
-    commit(data => { const x = data.deals.find(v => v.id === String(id)); if (x) { x.stage = stage; x.stageChangedAt = Date.now(); } });
-    renderKanban(); renderGlobal();
-    if (State.currentScreen === 'analytics') renderAnalytics();
-    if (State.drawer.dealId === id) renderDealDrawer(id);
-    showToast(`«${d.title}» → ${STAGE_LABELS[stage]}`);
-  }
-  function completeDeal(id) {
-    let added = 0;
-    commit(data => {
-      const d = data.deals.find(x => x.id === String(id)); if (!d) return;
-      d.archived = true; d.completedAt = Date.now(); d.stage = 'completion'; d.stageChangedAt = Date.now();
-      const paid = data.operations.filter(o => o.dealId === d.id && o.type === 'income').reduce((s, o) => s + num(o.amount), 0);
-      const rest = Math.max(0, num(d.amount) - paid);
-      if (rest > 0) {
-        added = rest;
-        data.operations.push({ id: uid(), funnelId: d.funnelId, type: 'income', account: 'business', amount: rest,
-          sender: data.clients.find(c => c.id === d.clientId)?.name || 'Заказчик', recipient: 'Мой бизнес',
-          date: todayISO(), category: 'project', clientId: d.clientId || null, dealId: d.id,
-          note: `Завершение сделки: ${d.title}`, createdAt: Date.now() });
-      }
-      d.paid = true;
-    });
-    closeOverlay($('#drawer-deal')); refresh();
-    showToast(added > 0 ? `Сделка завершена · доход ${fmtMoney(added)} проведён в Финансах` : 'Сделка завершена');
-  }
-  function initDragAndDrop() {
-    const b = $('#kanban-board'); if (!b) return;
-    b.addEventListener('dragstart', e => { const c = e.target.closest('.deal-card'); if (!c) return; e.dataTransfer.setData('text/plain', c.dataset.dealId); e.dataTransfer.effectAllowed = 'move'; requestAnimationFrame(() => c.classList.add('is-dragging')); });
-    b.addEventListener('dragend', e => { e.target.closest('.deal-card')?.classList.remove('is-dragging'); $$('.kanban-drop.is-over').forEach(d => d.classList.remove('is-over')); });
-    b.addEventListener('dragover', e => { const d = e.target.closest('.kanban-drop'); if (!d) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; $$('.kanban-drop.is-over').forEach(x => { if (x !== d) x.classList.remove('is-over'); }); d.classList.add('is-over'); });
-    b.addEventListener('dragleave', e => { const d = e.target.closest('.kanban-drop'); if (d && !d.contains(e.relatedTarget)) d.classList.remove('is-over'); });
-    b.addEventListener('drop', e => { const d = e.target.closest('.kanban-drop'); if (!d) return; e.preventDefault(); d.classList.remove('is-over'); moveDeal(e.dataTransfer.getData('text/plain'), d.dataset.drop); });
-  }
-
-  /* ─── 18. КЛИЕНТЫ ─── */
-  function renderClients() {
-    $$('#clients-status .chip').forEach(b => b.classList.toggle('is-active', b.dataset.clientStatus === State.clients.status));
-    let rows = fClients();
-    $('#clients-count').textContent = rows.length;
-    if (State.clients.status !== 'all') rows = rows.filter(c => c.status === State.clients.status);
-    const q = State.clients.search.trim().toLowerCase();
-    if (q) rows = rows.filter(c => [c.name, c.phone, c.email, c.telegram, c.city, c.niche].join(' ').toLowerCase().includes(q));
-    rows.sort((a, b) => (a.status === 'vip' ? -1 : 0) - (b.status === 'vip' ? -1 : 0) || b.createdAt - a.createdAt);
-    $('#clients-tbody').innerHTML = rows.map(c => {
-      const deals = fDeals().filter(d => String(d.clientId ?? '') === c.id);
-      const paid = getClientTotalPaid(c.id);
-      const debt = clientDebt(c.id);
-      const pays = getClientPayments(c.id).filter(o => o.type === 'income').length;
-      return `<tr data-client-id="${c.id}" style="cursor:pointer">
-        <td data-label="Клиент"><span class="client-cell"><span class="avatar avatar-sm">${esc(initials(c.name))}</span><span><span class="cell-main">${esc(c.name)}</span><span class="cell-sub">${esc(c.niche || c.city || '—')}</span></span></span></td>
-        <td data-label="Контакты"><span>${c.phone ? `<span class="contact-line">${icon('i-phone', 'ic ic-xs')}<a href="tel:${esc(c.phone)}">${esc(c.phone)}</a></span>` : ''}${c.email ? `<span class="contact-line">${icon('i-mail', 'ic ic-xs')}<a href="mailto:${esc(c.email)}">${esc(c.email)}</a></span>` : ''}${c.telegram ? `<span class="contact-line">${icon('i-send', 'ic ic-xs')}${esc(c.telegram)}</span>` : ''}${!c.phone && !c.email && !c.telegram ? '—' : ''}</span></td>
-        <td data-label="Заказы"><span class="cell-main">${deals.length}</span><span class="cell-sub">${fmtMoney(deals.reduce((s, d) => s + num(d.amount), 0))}</span></td>
-        <td data-label="Платежи"><span class="amount amount-in">${fmtMoney(paid)}</span><span class="cell-sub">${pays ? `${pays} ${pays === 1 ? 'платёж' : pays < 5 ? 'платежа' : 'платежей'}` : 'платежей нет'}</span>${debt > 0 ? `<span class="cell-sub txt-danger">долг ${fmtMoney(debt)}</span>` : ''}</td>
-        <td data-label="Заметки"><span class="notes-cell">${esc(c.notes || '—')}</span></td>
-        <td data-label="Статус"><span class="badge badge--${c.status}">${CLIENT_STATUS[c.status]}</span></td>
-        <td class="td-actions"><div class="row-actions">
-          <button class="icon-btn icon-btn--sm" type="button" data-client-edit="${c.id}" title="Редактировать">${icon('i-edit', 'ic')}</button>
-          <button class="icon-btn icon-btn--sm act-del" type="button" data-client-del="${c.id}" title="Удалить">${icon('i-trash', 'ic')}</button></div></td>
-      </tr>`;
-    }).join('');
-    $('#clients-table').hidden = !rows.length;
-    const ew = $('#clients-empty'); ew.innerHTML = '';
-    if (!rows.length) ew.appendChild(emptyNode('i-users', 'Клиентов не найдено', 'Добавьте первого клиента — карточка свяжет сделки, платежи и задачи.', { label: '＋ Новый клиент', fn: () => openModal('modal-client') }));
-  }
-  function openClientDrawer(id) { const c = clientById(id); if (!c) return; State.drawer.clientId = c.id; renderClientDrawer(c); openOverlay('#drawer-client'); }
-  function renderClientDrawer(c) {
-    $('#client-avatar').textContent = initials(c.name);
-    $('#client-name').textContent = c.name;
-    $('#client-since').textContent = `Клиент с ${fmtMonthYear(c.createdAt)} · ${c.niche || 'ниша не указана'}`;
-    const b = $('#client-status-badge'); b.textContent = CLIENT_STATUS[c.status]; b.className = `pill badge--${c.status}`;
-    const deals = fDeals().filter(d => String(d.clientId ?? '') === c.id);
-    $('#client-deals-count').textContent = deals.length;
-    $('#client-paid').textContent = fmtMoney(getClientTotalPaid(c.id));
-    $('#client-debt').textContent = fmtMoney(clientDebt(c.id));
-    const call = $('#client-call'), mail = $('#client-mail');
-    if (c.phone) { call.href = 'tel:' + c.phone.replace(/[^\d+]/g, ''); call.style.opacity = 1; call.style.pointerEvents = 'auto'; } else { call.href = '#'; call.style.opacity = .35; call.style.pointerEvents = 'none'; }
-    if (c.email) { mail.href = 'mailto:' + c.email; mail.style.opacity = 1; mail.style.pointerEvents = 'auto'; } else { mail.href = '#'; mail.style.opacity = .35; mail.style.pointerEvents = 'none'; }
-    const lines = [];
-    if (c.phone) lines.push(['i-phone', 'Телефон', `<a href="tel:${esc(c.phone)}">${esc(c.phone)}</a>`]);
-    if (c.email) lines.push(['i-mail', 'Почта', `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`]);
-    if (c.telegram) lines.push(['i-send', 'Telegram', `<a href="https://t.me/${esc(c.telegram.replace('@', ''))}" target="_blank" rel="noopener">${esc(c.telegram)}</a>`]);
-    if (c.city) lines.push(['i-target', 'Город', `<b>${esc(c.city)}</b>`]);
-    $('#client-contacts').innerHTML = lines.map(l => `<div class="cc-line"><span class="mini-ic mini-ic--blue">${icon(l[0])}</span><span><span class="lbl">${l[1]}</span>${l[2]}</span></div>`).join('') || '<p class="card-sub">Контакты не заполнены</p>';
-    $('#client-deals').innerHTML = deals.length ? '<div class="mini-list">' + deals.map(d => `<div class="ml-item" data-client-deal="${d.id}" style="cursor:pointer"><span class="ev-ic">${icon('i-kanban')}</span><span class="ml-text"><span class="ml-title">${esc(d.title)}</span><span class="ml-sub">${STAGE_LABELS[d.stage]}${d.archived ? ' · завершена' : ''}</span></span><span class="ml-amount">${fmtMoney(d.amount)}</span></div>`).join('') + '</div>' : '<p class="card-sub">Сделок пока нет</p>';
-    const pays = getClientPayments(c.id);
-    $('#client-payments').innerHTML = pays.length ? '<div class="mini-list">' + pays.map(o => `<div class="ml-item ml-item--${o.type === 'income' ? 'in' : 'out'}"><span class="ev-ic ev-ic--pay">${icon(o.type === 'income' ? 'i-arr-up' : 'i-arr-down')}</span><span class="ml-text"><span class="ml-title">${esc(o.note || CAT_LABELS[o.category])}</span><span class="ml-sub">${fmtDate(o.date)} · ${CAT_LABELS[o.category]}</span></span><span class="ml-amount">${o.type === 'income' ? '+' : '−'}${fmtMoney(o.amount)}</span></div>`).join('') + '</div>' : '<p class="card-sub">Платежей пока нет</p>';
-    $('#client-notes').value = c.notes || '';
-  }
-
-  /* ─── 19. DRAWER СДЕЛКИ ─── */
-  function openDealDrawer(id) { const d = dealById(id); if (!d) return; State.drawer.dealId = d.id; renderDealDrawer(d.id); openOverlay('#drawer-deal'); }
-  function renderDealDrawer(id) {
-    const d = dealById(id); if (!d) return;
-    $('#deal-title').textContent = d.title;
-    const link = $('#deal-client-link');
-    $('#deal-client-name').textContent = d.clientId ? clientName(d.clientId) : 'Клиент не указан';
-    link.dataset.clientId = d.clientId || '';
-    link.disabled = !d.clientId;
-    $('#deal-amount').textContent = fmtMoney(d.amount);
-    $('#deal-service').textContent = d.service || 'Услуга не указана';
-    const idx = STAGES.indexOf(d.stage);
-    $$('#deal-stepper button').forEach((b, i) => { b.classList.toggle('is-current', i === idx && !d.archived); b.classList.toggle('is-passed', i < idx || d.archived); });
-    $('#deal-meta').innerHTML = [
-      ['Создана', fmtDateFull(iso(new Date(d.createdAt)))], ['Старт работ', fmtDateFull(d.startDate)],
-      ['В текущем этапе', `${dayDiff(new Date(d.stageChangedAt || d.createdAt), new Date())} дн`],
-      ['План', d.planDays ? `${d.planDays} дней` : '—'], ['Оплачено по сделке', fmtMoney(dealPaid(d.id))],
-      ['Статус', d.archived ? 'Завершена' : STAGE_LABELS[d.stage]]
-    ].map(l => `<div class="dm-line"><span>${l[0]}</span><b>${l[1]}</b></div>`).join('');
-    const n = $('#deal-note'); n.textContent = d.note || ''; n.hidden = !d.note;
-    $('#deal-complete-btn').hidden = d.archived;
-    $('#deal-pay-btn').hidden = d.archived;
-  }
-  function refreshOpenDrawers() {
-    if ($('#drawer-client')?.classList.contains('is-open') && State.drawer.clientId) { const c = clientById(State.drawer.clientId); c ? renderClientDrawer(c) : closeOverlay($('#drawer-client')); }
-    if ($('#drawer-deal')?.classList.contains('is-open') && State.drawer.dealId) { const d = dealById(State.drawer.dealId); d ? renderDealDrawer(d.id) : closeOverlay($('#drawer-deal')); }
-  }
-
-  /* ─── 20. РАССЫЛКИ ─── */
-  const OUT_FIELDS = [
+  const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+  const MON_SHORT = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+  const MON_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+  const WD = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
+  const MAX_FUNNELS = 3;                    // лимит только на воронки
+  const OUT_FIELDS = [                      // 20 полей аутрича
     ['business', 'Бизнес'], ['niche', 'Ниша'], ['date', 'Дата'], ['city', 'Город'], ['link', 'Ссылка'],
     ['owner', 'Владелец'], ['profileState', 'Состояние профиля'], ['improve', 'Что улучшить'], ['potential', 'Потенциал'],
     ['offer', 'Оффер'], ['hook', 'Зацепка'], ['replyDate', 'Дата ответа'], ['status', 'Статус'], ['reaction', 'Реакция'],
     ['nextStep', 'Следующий шаг'], ['interest', 'Интерес'], ['concept', 'Концепция'], ['price', 'Стоимость'],
     ['result', 'Результат'], ['comment', 'Комментарий']
   ];
+
+  /* ═══ 2. УТИЛИТЫ ═══ */
+  const $ = (sel, root) => (root || document).querySelector(sel);
+  const $$ = (sel, root) => Array.prototype.slice.call((root || document).querySelectorAll(sel));
+  const uid = (p) => (p || 'id') + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+  const num = (v) => { const n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isFinite(n) ? n : 0; };
+  const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const svg = (id, cls) => '<svg class="' + (cls || 'ic ic-s') + '" aria-hidden="true"><use href="#' + id + '"/></svg>';
+  const guard = (fn, label) => { try { fn(); } catch (e) { console.error('[fr.CRM] ' + label, e); } };
+
+  const sod = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+  const shift = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+  const iso = (d) => { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  const parseISO = (s) => { const p = String(s || '').split('-').map(Number); return new Date(p[0] || 1970, (p[1] || 1) - 1, p[2] || 1); };
+  const today = () => iso(new Date());
+  const days = (a, b) => Math.round((sod(b) - sod(a)) / 86400000);
+  const monday = (d) => shift(sod(d), -((new Date(d).getDay() + 6) % 7));
+  const money = (n) => (n < 0 ? '−' : '') + new Intl.NumberFormat('ru-RU').format(Math.round(Math.abs(num(n)))).replace(/\u00A0/g, ' ') + ' ₽';
+  const short = (n) => { const a = Math.abs(n); return a >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + 'М' : a >= 1e3 ? Math.round(n / 1e3) + 'к' : String(Math.round(n)); };
+  const dShort = (s) => { if (!s) return '—'; const d = parseISO(s); return d.getDate() + ' ' + MON_SHORT[d.getMonth()]; };
+  const dFull = (s) => { if (!s) return '—'; const d = parseISO(s); return d.getDate() + ' ' + MON_GEN[d.getMonth()] + ' ' + d.getFullYear(); };
+  const monthYear = (ts) => { const d = new Date(ts); return MON_GEN[d.getMonth()] + ' ' + d.getFullYear(); };
+  const initials = (s) => String(s || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  const hhmm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  const toMin = (t) => { const p = String(t || '').split(':').map(Number); return (p[0] || 0) * 60 + (p[1] || 0); };
+  const debounce = (fn, ms) => { let t; return function () { const a = arguments; clearTimeout(t); t = setTimeout(() => fn.apply(null, a), ms || 140); }; };
+
+  /* ═══ 3. AppState + СЛОЙ ДАННЫХ ═══ */
+  function defaults() {
+    return {
+      version: 2,
+      currentScreen: 'home',
+      currentFunnelId: null,
+      funnels: [], clients: [], deals: [], tasks: [], operations: [], outreach: [],
+      accounts: { savingsGoal: 300000, personalLimit: 60000 },
+      ui: {
+        theme: 'light',
+        notifsRead: [],
+        fin: { account: 'business', period: 'month', type: 'all', query: '', anchor: today() },
+        tasks: { view: 'week', cursor: today(), complexity: 'all', priority: 'all', status: 'active', query: '' },
+        clients: { status: 'all', query: '' },
+        kanban: { query: '', archive: false },
+        outreach: { status: 'all', query: '' },
+        analytics: { period: 'month' }
+      }
+    };
+  }
+
+  /** Единый глобальный стейт */
+  const AppState = defaults();
+  window.AppState = AppState;
+
+  /** Полная замена содержимого БЕЗ потери ссылки на объект */
+  function replaceState(src) {
+    const base = defaults();
+    const next = Object.assign(base, src || {});
+    next.ui = Object.assign(base.ui, (src && src.ui) || {});
+    next.accounts = Object.assign(base.accounts, (src && src.accounts) || {});
+    ['fin', 'tasks', 'clients', 'kanban', 'outreach', 'analytics'].forEach((k) => {
+      next.ui[k] = Object.assign(base.ui[k], (src && src.ui && src.ui[k]) || {});
+    });
+    if (!Array.isArray(next.ui.notifsRead)) next.ui.notifsRead = [];
+    Object.keys(AppState).forEach((k) => delete AppState[k]);
+    Object.assign(AppState, next);
+    normalize();
+  }
+
+  function normalize() {
+    ['funnels', 'clients', 'deals', 'tasks', 'operations', 'outreach'].forEach((k) => {
+      if (!Array.isArray(AppState[k])) AppState[k] = [];
+    });
+    AppState.funnels.forEach((f) => {
+      if (!f.icon) f.icon = 'i-layers';
+      if (!FUNNEL_COLOR[f.color]) f.color = 'blue';
+      if (!f.createdAt) f.createdAt = Date.now();
+    });
+    ['clients', 'deals', 'tasks', 'operations', 'outreach'].forEach((k) => {
+      AppState[k].forEach((x) => {
+        if (!x.id) x.id = uid(k);
+        if (!x.createdAt) x.createdAt = Date.now();
+        if ('clientId' in x && (x.clientId === '' || x.clientId === undefined)) x.clientId = null;
+      });
+    });
+    AppState.deals.forEach((d) => {
+      if (STAGES.indexOf(d.stage) < 0) d.stage = 'warmup';
+      if (!d.stageChangedAt) d.stageChangedAt = d.createdAt;
+      d.archived = !!d.archived;
+      d.amount = num(d.amount);
+    });
+    AppState.operations.forEach((o) => {
+      o.amount = num(o.amount);
+      if (o.type !== 'expense') o.type = 'income';
+      if (['business', 'personal', 'savings'].indexOf(o.account) < 0) o.account = 'business';
+      if (!o.date) o.date = iso(new Date(o.createdAt));
+    });
+    if (SCREENS.indexOf(AppState.currentScreen) < 0) AppState.currentScreen = 'home';
+    if (!AppState.currentFunnelId || !AppState.funnels.some((f) => f.id === AppState.currentFunnelId)) {
+      AppState.currentFunnelId = AppState.funnels.length ? AppState.funnels[0].id : null;
+    }
+  }
+
+  function loadData() {
+    let raw = null;
+    try { raw = localStorage.getItem(STORAGE_KEY); } catch (e) { /* private mode */ }
+    if (raw) {
+      try { replaceState(JSON.parse(raw)); return; } catch (e) { console.warn('[fr.CRM] битый стейт, сброс'); }
+    }
+    // миграция данных предыдущих версий, чтобы ничего не потерять
+    try {
+      const old = localStorage.getItem(LEGACY_KEY);
+      if (old) {
+        const p = JSON.parse(old);
+        replaceState({
+          currentScreen: 'home',
+          currentFunnelId: (p.ui && p.ui.currentFunnelId) || (p.funnels && p.funnels[0] && p.funnels[0].id) || null,
+          funnels: p.funnels || [], clients: p.clients || [], deals: p.deals || [],
+          tasks: p.tasks || [], operations: p.operations || [], outreach: p.outreach || [],
+          accounts: p.accounts || {}, ui: { notifsRead: p.notifsRead || [] }
+        });
+        saveData();
+        return;
+      }
+    } catch (e) { /* ignore */ }
+    replaceState(defaults());
+  }
+
+  function saveData() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(AppState)); return true; }
+    catch (e) { toast('Не удалось сохранить: хранилище недоступно', { danger: true }); return false; }
+  }
+
+  /** СОЗДАНИЕ: только push + обязательный funnelId */
+  function createItem(collection, data) {
+    ensureFunnel();
+    const item = Object.assign({ id: uid(collection), funnelId: AppState.currentFunnelId, createdAt: Date.now() }, data);
+    AppState[collection].push(item);      // ← никогда не [newItem]
+    saveData();
+    return item;
+  }
+  /** ОБНОВЛЕНИЕ: точечный патч существующего объекта */
+  function updateItem(collection, id, patch) {
+    const it = AppState[collection].find((x) => x.id === id);
+    if (it) { Object.assign(it, patch); saveData(); }
+    return it || null;
+  }
+  /** УДАЛЕНИЕ: splice + снапшот для «Вернуть» */
+  function deleteItem(collection, id, label, cascade) {
+    const snapshot = JSON.stringify(AppState);
+    const idx = AppState[collection].findIndex((x) => x.id === id);
+    if (idx < 0) return;
+    AppState[collection].splice(idx, 1);
+    if (typeof cascade === 'function') cascade();
+    saveData(); renderAll();
+    toast(label || 'Удалено', {
+      undo: function () { replaceState(JSON.parse(snapshot)); saveData(); renderAll(); toast('Восстановлено'); }
+    });
+  }
+
+  function ensureFunnel() {
+    if (AppState.currentFunnelId && AppState.funnels.some((f) => f.id === AppState.currentFunnelId)) return false;
+    if (AppState.funnels.length) { AppState.currentFunnelId = AppState.funnels[0].id; saveData(); return false; }
+    const f = { id: uid('funnel'), name: 'Основная', icon: 'i-pen', color: 'blue', description: 'Первая воронка fr. CRM', createdAt: Date.now() };
+    AppState.funnels.push(f);
+    AppState.currentFunnelId = f.id;
+    saveData();
+    return true;
+  }
+
+  /* ═══ 4. ВЫБОРКИ (всегда по текущей воронке) ═══ */
+  const scoped = (arr) => arr.filter((x) => x.funnelId === AppState.currentFunnelId);
+  const Clients = () => scoped(AppState.clients);
+  const Deals = () => scoped(AppState.deals);
+  const Tasks = () => scoped(AppState.tasks);
+  const Ops = () => scoped(AppState.operations);
+  const Outreach = () => scoped(AppState.outreach);
+  const funnel = () => AppState.funnels.find((f) => f.id === AppState.currentFunnelId) || null;
+  const client = (id) => AppState.clients.find((c) => c.id === id) || null;
+  const deal = (id) => AppState.deals.find((d) => d.id === id) || null;
+  const clientLabel = (id) => (client(id) ? client(id).name : 'Без клиента');
+
+  /** «Оплачено» = сумма income-операций клиента */
+  function clientPaid(clientId) {
+    if (!clientId) return 0;
+    return Ops().reduce((s, o) => (o.type === 'income' && o.clientId === clientId ? s + num(o.amount) : s), 0);
+  }
+  function clientOps(clientId) {
+    if (!clientId) return [];
+    return Ops().filter((o) => o.clientId === clientId).sort((a, b) => String(b.date).localeCompare(String(a.date)) || b.createdAt - a.createdAt);
+  }
+  function clientDebt(clientId) {
+    const sum = Deals().filter((d) => d.clientId === clientId).reduce((s, d) => s + num(d.amount), 0);
+    return Math.max(0, sum - clientPaid(clientId));
+  }
+  const dealPaid = (id) => Ops().filter((o) => o.dealId === id && o.type === 'income').reduce((s, o) => s + num(o.amount), 0);
+
+  /* ═══ 5. TRANSIENT UI ═══ */
+  const UI = { clientId: null, dealId: null, confirm: null, pendingDealId: null, report: '' };
+
+  /* ═══ 6. ТЕМА ═══ */
+  function applyTheme(theme, silent) {
+    const dark = theme === 'dark';
+    AppState.ui.theme = dark ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    const meta = $('meta[name="theme-color"]'); if (meta) meta.setAttribute('content', dark ? '#0B1220' : '#F3F6FC');
+    const t = $('#theme-toggle'); if (t) t.checked = dark;
+    saveData();
+    if (!silent) toast(dark ? 'Тёмная тема включена' : 'Светлая тема включена');
+  }
+
+  /* ═══ 7. ТОСТЫ / CONFIRM ═══ */
+  function toast(message, opts) {
+    opts = opts || {};
+    const wrap = $('#toasts'), tpl = $('#tpl-toast');
+    if (!wrap || !tpl) return;
+    const node = tpl.content.cloneNode(true).firstElementChild;
+    node.querySelector('.toast-msg').textContent = message;
+    if (opts.danger) { node.classList.add('toast--danger'); node.querySelector('.toast-ic use').setAttribute('href', '#i-alert'); }
+    const undo = node.querySelector('.toast-undo');
+    if (opts.undo) { undo.hidden = false; undo.addEventListener('click', function () { opts.undo(); close(); }); }
+    wrap.appendChild(node);
+    while (wrap.children.length > 3) wrap.firstElementChild.remove();
+    const timer = setTimeout(close, opts.undo ? 6500 : 3600);
+    function close() { clearTimeout(timer); node.classList.add('toast--out'); setTimeout(() => node.remove(), 320); }
+  }
+  function confirmDialog(title, text, onConfirm) {
+    const t = $('#confirm-title'), p = $('#confirm-text');
+    if (t) t.textContent = title;
+    if (p) p.textContent = text;
+    UI.confirm = onConfirm;
+    openLayer('#modal-confirm');
+  }
+
+  /* ═══ 8. ОВЕРЛЕИ ═══ */
+  function lockScroll() { document.body.classList.toggle('no-scroll', !!$('.modal.is-open, .drawer.is-open, .sheet.is-open')); }
+  function openLayer(sel) {
+    const el = $(sel); if (!el) return;
+    el.classList.add('is-open'); el.setAttribute('aria-hidden', 'false'); lockScroll();
+    const f = el.querySelector('input:not([type=hidden]):not([type=radio]):not([type=checkbox]):not([type=file]), select, textarea');
+    if (f) setTimeout(() => { try { f.focus({ preventScroll: true }); } catch (e) { f.focus(); } }, 330);
+  }
+  function closeLayer(el) { if (!el) return; el.classList.remove('is-open'); el.setAttribute('aria-hidden', 'true'); lockScroll(); }
+  function closeModal(sel) { closeLayer(typeof sel === 'string' ? $(sel.indexOf('#') === 0 ? sel : '#' + sel) : sel); }
+  const closeModals = () => $$('.modal.is-open').forEach(closeLayer);
+  const closeSheets = () => $$('.sheet.is-open').forEach(closeLayer);
+  const closeDrawers = () => { $$('.drawer.is-open').forEach(closeLayer); UI.clientId = null; UI.dealId = null; };
+  const hideMenu = () => { const m = $('#funnel-menu'); if (m) m.hidden = true; };
+
+  /* ═══ 9. РОУТЕР + МАСТЕР-РЕНДЕР ═══ */
+  function navigate(screen) {
+    if (SCREENS.indexOf(screen) < 0) screen = 'home';
+    if (!AppState.funnels.length && screen !== 'home') ensureFunnel();
+    AppState.currentScreen = screen;
+    saveData();
+    closeDrawers(); closeSheets(); hideMenu();
+    $$('.screen').forEach((s) => {
+      const on = s.dataset.screen === screen;
+      s.hidden = !on;
+      s.classList.toggle('is-active', on);
+    });
+    $$('[data-nav]').forEach((b) => b.classList.toggle('is-active', b.dataset.nav === screen));
+    const sec = $('.screen[data-screen="' + screen + '"]');
+    const title = $('#topbar-title');
+    if (title) title.textContent = (sec && sec.dataset.title) || 'fr. CRM';
+    renderAll();
+    try { history.replaceState(null, '', '#' + screen); } catch (e) { /* file:// */ }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function renderScreen(screen) {
+    const map = {
+      home: renderHome, finance: renderFinance, tasks: renderTasks, analytics: renderAnalytics,
+      funnels: renderFunnels, kanban: renderKanban, clients: renderClients, outreach: renderOutreach
+    };
+    (map[screen] || renderHome)();
+  }
+  function renderAll() {
+    guard(renderChrome, 'chrome');
+    guard(() => renderScreen(AppState.currentScreen), 'screen');
+    guard(renderOutreachStats, 'outreach-stats');
+    guard(renderDrawers, 'drawers');
+  }
+
+  /* ═══ 10. ХРОМ: воронка, бейджи ═══ */
+  function renderChrome() {
+    const f = funnel();
+    ['#top-funnel-icon', '#side-funnel-icon'].forEach((s) => { const el = $(s); if (el) el.innerHTML = svg((f && f.icon) || 'i-pen'); });
+    const tn = $('#top-funnel-name'); if (tn) tn.textContent = f ? f.name : '—';
+    const sn = $('#side-funnel-name'); if (sn) sn.textContent = f ? f.name : 'Нет воронки';
+    badge('#nav-badge-tasks', Tasks().filter((t) => !t.done).length);
+    badge('#nav-badge-kanban', Deals().filter((d) => !d.archived).length);
+    badge('#nav-badge-outreach', Outreach().filter((o) => o.status === 'replied' || o.status === 'interested').length);
+    const dot = $('#bn-dot-tasks');
+    if (dot) dot.hidden = !Tasks().some((t) => !t.done && t.date <= today());
+    badge('#notif-badge', notifications().filter((n) => AppState.ui.notifsRead.indexOf(n.id) < 0).length);
+  }
+  function badge(sel, n) { const el = $(sel); if (!el) return; el.hidden = !n; el.textContent = n > 99 ? '99+' : String(n); }
+
+  function renderFunnelMenu() {
+    const list = $('#funnel-menu-list'); if (!list) return;
+    if (!AppState.funnels.length) {
+      list.innerHTML = '<button class="fm-item" type="button" data-action="open-modal" data-modal="modal-funnel"><span class="fm-icon">' + svg('i-plus') + '</span>Создать воронку</button>';
+      return;
+    }
+    list.innerHTML = AppState.funnels.map((f) =>
+      '<button class="fm-item' + (f.id === AppState.currentFunnelId ? ' is-active' : '') + '" type="button" data-funnel-switch="' + f.id + '">' +
+      '<span class="fm-icon">' + svg(f.icon || 'i-layers') + '</span>' + esc(f.name) +
+      (f.id === AppState.currentFunnelId ? svg('i-check') : '') + '</button>').join('');
+  }
+  function toggleFunnelMenu(anchor) {
+    const pop = $('#funnel-menu'); if (!pop) return;
+    if (!pop.hidden) { hideMenu(); return; }
+    renderFunnelMenu();
+    pop.hidden = false;
+    const r = anchor.getBoundingClientRect();
+    pop.style.left = clamp(r.left, 8, window.innerWidth - 272) + 'px';
+    const below = r.bottom + 8;
+    pop.style.top = (below + 230 > window.innerHeight ? Math.max(8, r.top - 8 - Math.min(230, pop.offsetHeight)) : below) + 'px';
+  }
+  function switchFunnel(id) {
+    if (!AppState.funnels.some((f) => f.id === id)) return;
+    AppState.currentFunnelId = id;
+    saveData();
+    closeDrawers(); hideMenu();
+    fillClientSelects();
+    renderAll();
+    toast('Воронка «' + funnel().name + '» активна');
+  }
+
+  /* ═══ 11. ПЕРИОДЫ ═══ */
+  function range(period, offset, anchor) {
+    const a = anchor ? parseISO(anchor) : new Date();
+    const y = a.getFullYear(), m = a.getMonth();
+    let s, e;
+    if (period === 'week') { s = shift(monday(a), (offset || 0) * 7); e = shift(s, 6); }
+    else if (period === 'quarter') { const q = Math.floor(m / 3) * 3; s = new Date(y, q + (offset || 0) * 3, 1); e = new Date(y, q + (offset || 0) * 3 + 3, 0); }
+    else if (period === 'year') { s = new Date(y + (offset || 0), 0, 1); e = new Date(y + (offset || 0), 11, 31); }
+    else { s = new Date(y, m + (offset || 0), 1); e = new Date(y, m + (offset || 0) + 1, 0); }
+    return { s: iso(s), e: iso(e), start: sod(s), end: sod(e) };
+  }
+  const within = (d, r) => !!d && d >= r.s && d <= r.e;
+  function buckets(period, anchor) {
+    const r = range(period, 0, anchor);
+    const n = period === 'week' ? 7 : period === 'month' ? 10 : 12;
+    const size = (days(r.start, r.end) + 1) / n;
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const s = shift(r.start, Math.floor(i * size));
+      const e = shift(r.start, Math.max(Math.floor(i * size), Math.floor((i + 1) * size) - 1));
+      out.push({ s: iso(s), e: iso(e), label: period === 'year' ? MON_SHORT[s.getMonth()] : s.getDate() + '.' + String(s.getMonth() + 1).padStart(2, '0'), income: 0, expense: 0 });
+    }
+    return out;
+  }
+  function fillBuckets(ops, bs) {
+    ops.forEach((o) => {
+      const b = bs.find((x) => o.date >= x.s && o.date <= x.e);
+      if (b) b[o.type === 'income' ? 'income' : 'expense'] += num(o.amount);
+    });
+    return bs;
+  }
+  const sumType = (arr, t) => arr.filter((o) => o.type === t).reduce((s, o) => s + num(o.amount), 0);
+
+  /* ═══ 12. ГЛАВНАЯ ═══ */
+  function renderHome() {
+    const has = AppState.funnels.length > 0;
+    const onb = $('#onboarding'), dash = $('#dashboard');
+    if (onb) onb.hidden = has;
+    if (dash) dash.hidden = !has;
+    if (!has) return;
+
+    const now = new Date(), h = now.getHours(), f = funnel();
+    const g = $('#dash-greeting'); if (g) g.textContent = h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';
+    const dd = $('#dash-date'); if (dd) dd.textContent = 'Сегодня · ' + WD[(now.getDay() + 6) % 7] + ', ' + now.getDate() + ' ' + MON_GEN[now.getMonth()];
+    const activeDeals = Deals().filter((d) => !d.archived);
+    const activeClients = Clients().filter((c) => c.status === 'active').length;   // только active
+    const lbl = $('#dash-funnel-label');
+    if (lbl) lbl.innerHTML = svg((f && f.icon) || 'i-pen') + '<span>' + esc(f ? f.name : '') + ' · ' + Clients().length + ' контактов · ' + activeDeals.length + ' сделок в работе</span>';
+
+    const mr = range('month');
+    const monthOps = Ops().filter((o) => o.account === 'business' && within(o.date, mr));
+    const profit = sumType(monthOps, 'income') - sumType(monthOps, 'expense');
+    const stats = $('#home-stats');
+    if (stats) {
+      stats.innerHTML = [
+        ['i-users', activeClients, 'активных клиентов'],
+        ['i-kanban', activeDeals.length, 'сделок в работе'],
+        ['i-tasks', Tasks().filter((t) => t.date === today() && !t.done).length, 'задач на сегодня'],
+        ['i-wallet', money(profit), 'прибыль месяца']
+      ].map((r, i) => '<span class="stat-chip" style="animation-delay:' + i * 60 + 'ms"><span class="stat-chip-ic">' + svg(r[0]) + '</span><b>' + esc(String(r[1])) + '</b><span>' + r[2] + '</span></span>').join('');
+    }
+
+    // счета
+    const all = Ops();
+    const sav = all.filter((o) => o.account === 'savings').reduce((s, o) => s + (o.type === 'income' ? num(o.amount) : -num(o.amount)), 0);
+    const goal = num(AppState.accounts.savingsGoal) || 1;
+    setText('#savings-balance', money(sav));
+    setText('#savings-goal-label', 'Цель: ' + money(goal));
+    setWidth('#savings-progress', clamp(sav / goal * 100, 0, 100));
+    setText('#savings-left', goal - sav > 0 ? 'Не хватает ' + money(goal - sav) : 'Цель достигнута');
+
+    const spent = all.filter((o) => o.account === 'personal' && o.type === 'expense' && within(o.date, mr)).reduce((s, o) => s + num(o.amount), 0);
+    const limit = num(AppState.accounts.personalLimit) || 1;
+    setText('#personal-spent', money(spent));
+    setText('#personal-limit-label', 'Лимит на месяц: ' + money(limit));
+    setWidth('#personal-progress', clamp(spent / limit * 100, 0, 100));
+    const pl = $('#personal-left');
+    if (pl) { pl.textContent = limit - spent >= 0 ? 'Осталось ' + money(limit - spent) : 'Перерасход ' + money(spent - limit); pl.classList.toggle('is-over', limit - spent < 0); }
+
+    setText('#business-profit', money(profit));
+    setText('#business-income', money(sumType(monthOps, 'income')));
+    setText('#business-expense', money(sumType(monthOps, 'expense')));
+
+    // события сегодня
+    const items = [];
+    Tasks().filter((t) => t.date === today()).forEach((t) => items.push({ m: t.time ? toMin(t.time) : 540, kind: 'task', done: t.done, title: t.title, meta: (t.time || 'весь день') + ' · ' + CX_NAME[t.complexity] + (t.clientId ? ' · ' + clientLabel(t.clientId) : '') }));
+    Ops().filter((o) => o.date === today()).forEach((o) => { const d = new Date(o.createdAt); items.push({ m: d.getHours() * 60 + d.getMinutes(), kind: 'pay', title: (o.type === 'income' ? 'Получено ' : 'Потрачено ') + money(o.amount), meta: o.sender + ' → ' + o.recipient + (o.clientId ? ' · ' + clientLabel(o.clientId) : '') }); });
+    Deals().filter((d) => d.startDate === today() && !d.archived).forEach((d) => items.push({ m: 540, kind: 'deal', title: 'Старт сделки: ' + d.title, meta: STAGE_NAME[d.stage] + ' · ' + money(d.amount) }));
+    items.sort((a, b) => a.m - b.m);
+    setText('#today-count', String(items.length));
+    const tl = $('#today-list');
+    if (tl) {
+      tl.innerHTML = '';
+      if (!items.length) {
+        tl.appendChild(emptyBlock('i-sun', 'Сегодня спокойно', 'Задач и платежей на сегодня нет.', { label: '＋ Задача', fn: () => openModal('modal-task', { date: today() }) }));
+      } else {
+        const nowMin = now.getHours() * 60 + now.getMinutes();
+        let placed = false;
+        items.forEach((it, i) => {
+          if (!placed && it.m > nowMin) { tl.appendChild(nowLine(nowMin)); placed = true; }
+          const row = document.createElement('div');
+          row.className = 'tl-item tl-item--' + it.kind + (it.done ? ' is-done' : '');
+          row.style.animationDelay = (i * 45) + 'ms';
+          row.innerHTML = '<span class="tl-time">' + hhmm(it.m) + '</span><span class="tl-dot"></span><div><p class="tl-title">' + esc(it.title) + '</p><p class="tl-meta">' + esc(it.meta) + '</p></div>';
+          tl.appendChild(row);
+        });
+        if (!placed) tl.appendChild(nowLine(nowMin));
+      }
+    }
+    syncDots();
+  }
+  function nowLine(m) { const d = document.createElement('div'); d.className = 'now-line'; d.innerHTML = '<span class="now-time">' + hhmm(m) + '</span>'; return d; }
+  function setText(sel, v) { const el = $(sel); if (el) el.textContent = v; }
+  function setWidth(sel, p) { const el = $(sel); if (el) el.style.width = p + '%'; }
+
+  /* карусель счетов: клик по точке + свайп/скролл */
+  function syncDots() {
+    const track = $('#accounts-track'); if (!track || !track.children.length) return;
+    const max = track.scrollWidth - track.clientWidth;
+    const step = track.children[0].getBoundingClientRect().width + 14;
+    const idx = max > 4 ? clamp(Math.round(track.scrollLeft / step), 0, track.children.length - 1) : 0;
+    $$('#accounts-dots .carousel-dot').forEach((d, i) => d.classList.toggle('is-active', i === idx));
+  }
+  function initCarousel() {
+    const track = $('#accounts-track'), dots = $('#accounts-dots');
+    if (!track || !dots) return;
+    let raf = 0;
+    track.addEventListener('scroll', function () {
+      if (raf) return;
+      raf = requestAnimationFrame(function () { raf = 0; syncDots(); });
+    }, { passive: true });
+    dots.addEventListener('click', function (e) {
+      const dot = e.target.closest('[data-slide]'); if (!dot) return;
+      const i = Number(dot.dataset.slide) || 0;
+      const card = track.children[i]; if (!card) return;
+      track.scrollTo({ left: card.offsetLeft - track.offsetLeft - 4, behavior: 'smooth' });
+      $$('#accounts-dots .carousel-dot').forEach((d, k) => d.classList.toggle('is-active', k === i));
+    });
+    window.addEventListener('resize', debounce(syncDots, 120));
+  }
+
+  /* ═══ 13. ФИНАНСЫ ═══ */
+  function renderFinance() {
+    const F = AppState.ui.fin;
+    $$('#fin-account-switch button').forEach((b) => b.classList.toggle('is-active', b.dataset.finAccount === F.account));
+    $$('#fin-period button').forEach((b) => b.classList.toggle('is-active', b.dataset.finPeriod === F.period));
+    $$('#fin-type-filter .chip').forEach((b) => b.classList.toggle('is-active', b.dataset.finType === F.type));
+    const inp = $('#fin-search'); if (inp && inp.value !== F.query) inp.value = F.query;
+
+    const r = range(F.period, 0, F.anchor), prev = range(F.period, -1, F.anchor);
+    setText('#fin-sub', (F.account === 'business' ? 'Бизнес-счёт' : 'Личный счёт') + ' · ' + dShort(r.s) + ' — ' + dFull(r.e));
+
+    const ops = Ops().filter((o) => o.account === F.account);
+    const cur = ops.filter((o) => within(o.date, r)), old = ops.filter((o) => within(o.date, prev));
+    const income = sumType(cur, 'income'), expense = sumType(cur, 'expense'), profit = income - expense;
+    const pProfit = sumType(old, 'income') - sumType(old, 'expense');
+    setText('#fin-profit', money(profit));
+    const delta = pProfit !== 0 ? (profit - pProfit) / Math.abs(pProfit) * 100 : (profit > 0 ? 100 : 0);
+    const dEl = $('#fin-profit-delta');
+    if (dEl) {
+      dEl.classList.toggle('is-up', delta >= 0);
+      dEl.classList.toggle('is-down', delta < 0);
+      const use = dEl.querySelector('use'); if (use) use.setAttribute('href', delta >= 0 ? '#i-arr-up' : '#i-arr-down');
+      const b = dEl.querySelector('b'); if (b) b.textContent = (delta >= 0 ? '+' : '') + Math.round(delta) + '%';
+    }
+    const bs = fillBuckets(cur, buckets(F.period, F.anchor));
+    setText('#fin-income', money(income));
+    setText('#fin-expense', money(expense));
+    const maxBar = Math.max(1, ...bs.map((b) => Math.max(b.income, b.expense)));
+    const barsIn = $('#fin-income-bars'), barsOut = $('#fin-expense-bars');
+    if (barsIn) barsIn.innerHTML = bs.map((b, i) => '<i style="height:' + Math.max(5, b.income / maxBar * 100) + '%;animation-delay:' + i * 35 + 'ms" title="' + money(b.income) + '"></i>').join('');
+    if (barsOut) barsOut.innerHTML = bs.map((b, i) => '<i style="height:' + Math.max(5, b.expense / maxBar * 100) + '%;animation-delay:' + i * 35 + 'ms" title="' + money(b.expense) + '"></i>').join('');
+    const spark = $('#fin-spark'); if (spark) spark.innerHTML = sparkSVG(bs.map((b) => b.income - b.expense));
+
+    const q = F.query.trim().toLowerCase();
+    let rows = cur.filter((o) => F.type === 'all' || o.type === F.type);
+    if (q) rows = rows.filter((o) => [o.sender, o.recipient, o.note, CAT_NAME[o.category], clientLabel(o.clientId)].join(' ').toLowerCase().indexOf(q) >= 0);
+    rows.sort((a, b) => String(b.date).localeCompare(String(a.date)) || b.createdAt - a.createdAt);
+    setText('#ops-count', String(rows.length));
+    const tb = $('#ops-tbody');
+    if (tb) {
+      tb.innerHTML = rows.map((o, i) =>
+        '<tr data-op-id="' + o.id + '">' +
+        '<td data-label="№" class="td-num">' + String(i + 1).padStart(2, '0') + '</td>' +
+        '<td data-label="Отправитель"><span class="cell-main">' + esc(o.sender) + '</span>' + (o.clientId ? '<span class="cell-sub">' + esc(clientLabel(o.clientId)) + '</span>' : '') + '</td>' +
+        '<td data-label="Получатель">' + esc(o.recipient) + '</td>' +
+        '<td data-label="Сумма"><span class="amount ' + (o.type === 'income' ? 'amount-in' : 'amount-out') + '">' + (o.type === 'income' ? '+' : '−') + money(o.amount) + '</span></td>' +
+        '<td data-label="Дата" class="td-num">' + dShort(o.date) + '</td>' +
+        '<td data-label="Примечание"><span class="notes-cell" style="display:inline-block;max-width:180px">' + esc(o.note || '—') + '</span><span class="cat-chip">' + (CAT_NAME[o.category] || 'Прочее') + '</span></td>' +
+        '<td class="td-actions"><div class="row-actions">' +
+        '<button class="icon-btn icon-btn--sm" type="button" data-op-edit="' + o.id + '" title="Редактировать">' + svg('i-edit', 'ic') + '</button>' +
+        '<button class="icon-btn icon-btn--sm act-del" type="button" data-op-del="' + o.id + '" title="Удалить">' + svg('i-trash', 'ic') + '</button>' +
+        '</div></td></tr>').join('');
+    }
+    const table = $('#ops-table'); if (table) table.hidden = !rows.length;
+    const box = $('#ops-empty');
+    if (box) {
+      box.innerHTML = '';
+      if (!rows.length) box.appendChild(emptyBlock('i-wallet', 'Операций в этом периоде нет', 'Добавьте доход или расход — он сразу появится в таблице и на графиках.', { label: '＋ Добавить операцию', fn: () => openModal('modal-operation', { account: F.account }) }));
+    }
+  }
+  function sparkSVG(vals) {
+    const W = 100, H = 40, max = Math.max(1, ...vals.map(Math.abs));
+    const pts = vals.map((v, i) => [i / Math.max(1, vals.length - 1) * W, H - 6 - (v / max) * (H - 14)]);
+    const line = pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
+      '<defs><linearGradient id="frSpark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--blue-600)" stop-opacity=".28"/><stop offset="1" stop-color="var(--blue-600)" stop-opacity="0"/></linearGradient></defs>' +
+      '<polygon points="0,' + H + ' ' + line + ' ' + W + ',' + H + '" fill="url(#frSpark)"/>' +
+      '<polyline points="' + line + '" fill="none" stroke="var(--blue-600)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>';
+  }
+  /** показать только что сохранённую операцию в таблице */
+  function focusOperation(op) {
+    const F = AppState.ui.fin;
+    F.account = op.account || 'business';
+    F.type = 'all';
+    F.query = '';
+    F.anchor = op.date || today();
+  }
+  function initFinanceSwipe() {
+    const scr = $('#screen-finance'); if (!scr) return;
+    let x0 = 0, y0 = 0;
+    scr.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+    scr.addEventListener('touchend', (e) => {
+      const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+      if (Math.abs(dx) < 64 || Math.abs(dy) > 70) return;
+      if (e.target.closest('input, select, textarea, .table-wrap--hscroll')) return;
+      const next = dx > 0 ? 'personal' : 'business';
+      if (next !== AppState.ui.fin.account) { AppState.ui.fin.account = next; saveData(); renderFinance(); }
+    }, { passive: true });
+  }
+
+  /* ═══ 14. ЗАДАЧИ ═══ */
+  function renderTasks() {
+    const T = AppState.ui.tasks;
+    const cur = parseISO(T.cursor);
+    $$('#tasks-view button').forEach((b) => b.classList.toggle('is-active', b.dataset.tasksView === T.view));
+    $$('#tasks-complexity .chip').forEach((b) => b.classList.toggle('is-active', b.dataset.taskCx === T.complexity));
+    $$('#tasks-status button').forEach((b) => b.classList.toggle('is-active', b.dataset.taskStatus === T.status));
+    const pr = $('#tasks-priority'); if (pr) pr.value = T.priority;
+    const s = $('#tasks-search'); if (s && s.value !== T.query) s.value = T.query;
+    setText('#tasks-month-label', MONTHS[cur.getMonth()] + ' ' + cur.getFullYear());
+
+    const all = Tasks();
+    const active = all.filter((t) => !t.done).length;
+    setText('#tasks-sub', active + ' активных · ' + (all.length - active) + ' выполнено');
+
+    const byDay = {};
+    all.forEach((t) => { byDay[t.date] = (byDay[t.date] || 0) + 1; });
+    const cal = $('#tasks-calendar');
+    if (cal) {
+      if (T.view === 'month') {
+        const start = monday(new Date(cur.getFullYear(), cur.getMonth(), 1));
+        let html = '<div class="month-grid">' + WD.map((w) => '<span class="mg-head">' + w + '</span>').join('');
+        for (let i = 0; i < 42; i++) {
+          const d = shift(start, i), di = iso(d);
+          html += '<button type="button" class="mg-cell' + (d.getMonth() !== cur.getMonth() ? ' is-other' : '') + (di === today() ? ' is-today' : '') + (di === T.cursor ? ' is-active' : '') + '" data-cal-date="' + di + '">' + d.getDate() +
+            '<span class="mg-dots">' + '<i></i>'.repeat(Math.min(3, byDay[di] || 0)) + '</span></button>';
+        }
+        cal.innerHTML = html + '</div>';
+      } else if (T.view === 'week') {
+        const start = monday(cur);
+        cal.innerHTML = '<div class="week-strip">' + WD.map((w, i) => {
+          const d = shift(start, i), di = iso(d);
+          return '<button type="button" class="day-pill' + (di === T.cursor ? ' is-active' : '') + (di === today() ? ' is-today' : '') + '" data-cal-date="' + di + '">' +
+            '<span class="dp-week">' + w + '</span><span class="dp-num">' + d.getDate() + '</span>' +
+            '<span class="dp-dots">' + '<i></i>'.repeat(Math.min(3, byDay[di] || 0)) + '</span></button>';
+        }).join('') + '</div>';
+      } else {
+        cal.innerHTML = '<p class="day-head">' + WD[(cur.getDay() + 6) % 7].toUpperCase() + ', ' + cur.getDate() + ' ' + MON_GEN[cur.getMonth()] + ' · ' + (byDay[T.cursor] || 0) + ' задач</p>';
+      }
+    }
+
+    let list = all.slice();
+    if (T.view === 'day') list = list.filter((t) => t.date === T.cursor);
+    else if (T.view === 'week') { const st = monday(cur); const a = iso(st), b = iso(shift(st, 6)); list = list.filter((t) => t.date >= a && t.date <= b); }
+    else list = list.filter((t) => t.date.slice(0, 7) === T.cursor.slice(0, 7));
+    if (T.status === 'active') list = list.filter((t) => !t.done);
+    if (T.status === 'done') list = list.filter((t) => t.done);
+    if (T.complexity !== 'all') list = list.filter((t) => t.complexity === T.complexity);
+    if (T.priority !== 'all') list = list.filter((t) => t.priority === T.priority);
+    const q = T.query.trim().toLowerCase();
+    if (q) list = list.filter((t) => (t.title + ' ' + (t.description || '')).toLowerCase().indexOf(q) >= 0);
+    list.sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.time || '99:99').localeCompare(String(b.time || '99:99')));
+
+    const wrap = $('#tasks-list');
+    if (wrap) {
+      wrap.innerHTML = '';
+      if (!list.length) {
+        wrap.appendChild(emptyBlock('i-tasks', 'Задач не найдено', 'Создайте задачу — она сразу попадёт в KPI аналитики.', { label: '＋ Новая задача', fn: () => openModal('modal-task', { date: T.cursor }) }));
+      } else {
+        wrap.innerHTML = list.map((t, i) =>
+          '<article class="task-card prio-' + t.priority + (t.done ? ' is-done' : '') + '" style="animation-delay:' + Math.min(i, 8) * 40 + 'ms">' +
+          '<button class="task-check" type="button" data-task-toggle="' + t.id + '" title="' + (t.done ? 'Вернуть в работу' : 'Выполнить') + '">' + svg('i-check', 'ic') + '</button>' +
+          '<div><p class="task-title">' + esc(t.title) + '</p><div class="task-meta">' +
+          '<span>' + svg('i-calendar', 'ic ic-xs') + ' ' + dShort(t.date) + (t.time ? ' · ' + t.time : '') + '</span>' +
+          '<span class="cx-chip cx-chip--' + t.complexity + '">' + CX_NAME[t.complexity] + '</span>' +
+          (t.priority === 'high' || t.priority === 'critical' ? '<span class="task-flag">' + svg('i-flag', 'ic ic-xs') + PRIO_NAME[t.priority] + '</span>' : '') +
+          (t.clientId ? '<button class="task-client" type="button" data-client-open="' + t.clientId + '">' + esc(clientLabel(t.clientId)) + '</button>' : '') +
+          '</div></div>' +
+          '<div class="task-actions">' +
+          '<button class="icon-btn icon-btn--sm" type="button" data-task-edit="' + t.id + '" title="Редактировать">' + svg('i-edit', 'ic') + '</button>' +
+          '<button class="icon-btn icon-btn--sm act-del" type="button" data-task-del="' + t.id + '" title="Удалить">' + svg('i-trash', 'ic') + '</button>' +
+          '</div></article>').join('');
+      }
+    }
+    renderTimelineFeed();
+  }
+  function renderTimelineFeed() {
+    const box = $('#all-events-list'); if (!box) return;
+    const from = iso(shift(new Date(), -7)), to = iso(shift(new Date(), 21));
+    const map = {};
+    const add = (date, item) => { if (date && date >= from && date <= to) { (map[date] = map[date] || []).push(item); } };
+    Tasks().forEach((t) => add(t.date, { kind: 'task', icon: t.done ? 'i-check' : 'i-tasks', title: t.title, sub: CX_NAME[t.complexity] + ' · ' + PRIO_NAME[t.priority] + ' приоритет', time: t.time || '' }));
+    Deals().filter((d) => !d.archived).forEach((d) => add(d.startDate, { kind: 'deal', icon: 'i-kanban', title: d.title, sub: STAGE_NAME[d.stage] + ' · ' + money(d.amount), time: '' }));
+    Ops().forEach((o) => add(o.date, { kind: 'pay', icon: o.type === 'income' ? 'i-arr-up' : 'i-arr-down', title: o.sender + ' → ' + o.recipient, sub: (o.type === 'income' ? '+' : '−') + money(o.amount) + (o.clientId ? ' · ' + clientLabel(o.clientId) : ''), time: '' }));
+    const dates = Object.keys(map).sort();
+    if (!dates.length) { box.innerHTML = ''; box.appendChild(emptyBlock('i-calendar', 'Событий в ближайшие 3 недели нет', 'Задачи, сделки и платежи собираются здесь автоматически.')); return; }
+    box.innerHTML = dates.slice(0, 14).map((d) => {
+      const label = d === today() ? 'Сегодня · ' + dShort(d) : d === iso(shift(new Date(), 1)) ? 'Завтра · ' + dShort(d) : dFull(d);
+      return '<div class="ev-group"><p class="ev-date">' + label + '</p>' + map[d].slice(0, 8).map((i) =>
+        '<div class="ev-item"><span class="ev-ic ev-ic--' + i.kind + '">' + svg(i.icon) + '</span>' +
+        '<span class="ev-text"><b>' + esc(i.title) + '</b><i>' + esc(i.sub) + '</i></span>' +
+        '<span class="ev-time">' + (i.time || '') + '</span></div>').join('') + '</div>';
+    }).join('');
+  }
+
+  /* ═══ 15. АНАЛИТИКА ═══ */
+  function renderAnalytics() {
+    const period = AppState.ui.analytics.period;
+    const sel = $('#ana-period'); if (sel) sel.value = period;
+    const r = range(period);
+    const done = Deals().filter((d) => d.archived && d.completedAt);
+    const avg = done.length ? done.reduce((s, d) => s + Math.max(1, days(new Date(d.createdAt), new Date(d.completedAt))), 0) / done.length : 0;
+    setText('#ana-avg-days', done.length ? String(Math.round(avg * 10) / 10).replace('.', ',') : '—');
+    setText('#ana-avg-sub', done.length ? 'по ' + done.length + ' завершённым · ' + money(done.reduce((s, d) => s + num(d.amount), 0)) : 'завершите первую сделку на канбане');
+
+    const ops = Ops().filter((o) => o.account === 'business' && within(o.date, r));
+    const chart = $('#ana-sales-chart'); if (chart) chart.innerHTML = chartSVG(fillBuckets(ops, buckets(period)));
+
+    const ts = Tasks().filter((t) => within(t.date, r));
+    const closed = ts.filter((t) => t.done).length;
+    const pct = ts.length ? Math.round(closed / ts.length * 100) : 0;
+    const ring = $('#kpi-ring'); if (ring) ring.setAttribute('stroke-dasharray', pct + ' 100');
+    setText('#kpi-percent', pct + '%');
+    setText('#kpi-done', String(closed));
+    setText('#kpi-total', String(ts.length));
+    setText('#kpi-sub', ts.length ? 'осталось ' + (ts.length - closed) : 'задач в периоде нет');
+
+    const active = Deals().filter((d) => !d.archived);
+    const maxStage = Math.max(1, ...STAGES.map((s) => active.filter((d) => d.stage === s).length));
+    const bars = $('#ana-funnel-bars');
+    if (bars) {
+      bars.innerHTML = STAGES.map((s) => {
+        const ds = active.filter((d) => d.stage === s);
+        const sum = ds.reduce((a, d) => a + num(d.amount), 0);
+        return '<div class="stage-bar-row"><span class="sb-label">' + STAGE_NAME[s] + '</span>' +
+          '<span class="sb-track"><span class="sb-fill" style="--sb:' + STAGE_COLOR[s] + ';width:' + (ds.length / maxStage * 100) + '%"></span></span>' +
+          '<span class="sb-val">' + ds.length + ' · ' + short(sum) + ' ₽</span></div>';
+      }).join('');
+    }
+    buildReport(period, r, active, done, avg, ts, closed, pct);
+  }
+  function chartSVG(bs) {
+    const W = 640, H = 190, L = 40, R = 8, T = 12, B = 26;
+    const iw = W - L - R, ih = H - T - B;
+    const profit = bs.map((b) => b.income - b.expense);
+    const max = Math.max(1, ...bs.map((b) => Math.max(b.income, b.expense)), ...profit.map(Math.abs));
+    const step = iw / bs.length;
+    const y = (v) => T + ih - (v / max) * ih;
+    let grid = '';
+    for (let i = 0; i <= 4; i++) {
+      const v = max * i / 4, yy = y(v);
+      grid += '<line x1="' + L + '" y1="' + yy + '" x2="' + (W - R) + '" y2="' + yy + '" stroke="var(--line)" stroke-width="1"' + (i ? ' stroke-dasharray="3 4"' : '') + '/>' +
+        '<text x="' + (L - 6) + '" y="' + (yy + 3) + '" text-anchor="end">' + short(v) + '</text>';
+    }
+    const bars = bs.map((b, i) => {
+      const x = L + i * step + step * 0.18, bw = step * 0.26;
+      return '<rect x="' + x.toFixed(1) + '" y="' + y(b.income).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + (T + ih - y(b.income)).toFixed(1) + '" rx="3" fill="#0E9F6E" opacity=".85"><title>Выручка: ' + money(b.income) + '</title></rect>' +
+        '<rect x="' + (x + bw + 2).toFixed(1) + '" y="' + y(b.expense).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + (T + ih - y(b.expense)).toFixed(1) + '" rx="3" fill="#E11D48" opacity=".8"><title>Расходы: ' + money(b.expense) + '</title></rect>';
+    }).join('');
+    const pts = profit.map((v, i) => [L + i * step + step / 2, y(Math.max(0, v))]);
+    const line = pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+    const dots = pts.map((p) => '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="3" fill="var(--blue-600)"/>').join('');
+    const labels = bs.map((b, i) => (bs.length > 8 && i % 2) ? '' : '<text x="' + (L + i * step + step / 2).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle">' + b.label + '</text>').join('');
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '">' + grid + bars +
+      '<polyline points="' + line + '" fill="none" stroke="var(--blue-600)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' + dots + labels + '</svg>';
+  }
+  function buildReport(period, r, active, done, avg, ts, closed, pct) {
+    const ops = Ops().filter((o) => o.account === 'business' && within(o.date, r));
+    const income = sumType(ops, 'income'), expense = sumType(ops, 'expense'), profit = income - expense;
+    const pr = range(period, -1);
+    const pOps = Ops().filter((o) => o.account === 'business' && within(o.date, pr));
+    const pProfit = sumType(pOps, 'income') - sumType(pOps, 'expense');
+    const delta = pProfit !== 0 ? Math.round((profit - pProfit) / Math.abs(pProfit) * 100) : 0;
+    const out = Outreach();
+    const sent = out.filter((o) => o.status !== 'draft').length;
+    const replied = out.filter((o) => ['replied', 'interested', 'client'].indexOf(o.status) >= 0).length;
+    const interest = out.filter((o) => ['interested', 'client'].indexOf(o.status) >= 0).length;
+    const top = Clients().map((c) => ({ c: c, p: clientPaid(c.id) })).sort((a, b) => b.p - a.p)[0];
+    const pname = { week: 'неделю', month: 'месяц', quarter: 'квартал', year: 'год' }[period];
+    const f = funnel();
+    const lines = [
+      ['Воронка «' + (f ? f.name : '') + '» · отчёт за ' + pname + ' (' + dShort(r.s) + ' — ' + dFull(r.e) + ').',
+        '<b>Воронка «' + esc(f ? f.name : '') + '»</b> · отчёт за ' + pname + ' (' + dShort(r.s) + ' — ' + dFull(r.e) + ').'],
+      ['Выручка ' + money(income) + ', расходы ' + money(expense) + ', прибыль ' + money(profit) + ' (' + (delta >= 0 ? '+' : '') + delta + '%).',
+        'Выручка <b>' + money(income) + '</b>, расходы <b>' + money(expense) + '</b>, прибыль <b>' + money(profit) + '</b> (' + (delta >= 0 ? '+' : '') + delta + '%).'],
+      ['В работе ' + active.length + ' сделок на ' + money(active.reduce((s, d) => s + num(d.amount), 0)) + '. Завершено ' + done.length + ' на ' + money(done.reduce((s, d) => s + num(d.amount), 0)) + ', средняя длительность ' + (done.length ? Math.round(avg * 10) / 10 + ' дн' : '—') + '.',
+        'В работе <b>' + active.length + '</b> сделок. Завершено <b>' + done.length + '</b> на <b>' + money(done.reduce((s, d) => s + num(d.amount), 0)) + '</b>.'],
+      ['KPI задач: ' + closed + ' из ' + ts.length + ' (' + pct + '%). Активных клиентов: ' + Clients().filter((c) => c.status === 'active').length + '.',
+        'KPI задач: <b>' + closed + ' из ' + ts.length + '</b> (' + pct + '%). Активных клиентов: <b>' + Clients().filter((c) => c.status === 'active').length + '</b>.'],
+      ['Рассылки: всего ' + out.length + ', отправлено ' + sent + ', ответов ' + replied + ', есть интерес ' + interest + '.',
+        'Рассылки: всего <b>' + out.length + '</b>, отправлено <b>' + sent + '</b>, ответов <b>' + replied + '</b>, есть интерес <b>' + interest + '</b>.'],
+      [top && top.p > 0 ? 'Ключевой клиент: ' + top.c.name + ' — оплачено ' + money(top.p) + '.' : 'Ключевой клиент пока не определён — проведите первый платёж.',
+        top && top.p > 0 ? 'Ключевой клиент: <b>' + esc(top.c.name) + '</b> — оплачено <b>' + money(top.p) + '</b>.' : 'Ключевой клиент пока не определён — проведите первый платёж.']
+    ];
+    const box = $('#report-text'); if (box) box.innerHTML = lines.map((l) => '<p>' + l[1] + '</p>').join('');
+    UI.report = lines.map((l) => l[0]).join('\n');
+  }
+
+  /* ═══ 16. МУЛЬТИВОРОНКИ ═══ */
+  function renderFunnels() {
+    const grid = $('#funnels-grid'); if (!grid) return;
+    const cards = AppState.funnels.map((f, i) => {
+      const cl = AppState.clients.filter((c) => c.funnelId === f.id).length;
+      const dl = AppState.deals.filter((d) => d.funnelId === f.id && !d.archived).length;
+      const rev = AppState.operations.filter((o) => o.funnelId === f.id && o.account === 'business' && o.type === 'income').reduce((s, o) => s + num(o.amount), 0);
+      const act = f.id === AppState.currentFunnelId;
+      return '<article class="funnel-card' + (act ? ' is-active' : '') + '" style="--fc:' + (FUNNEL_COLOR[f.color] || '#1D35F5') + ';animation-delay:' + i * 70 + 'ms">' +
+        '<div class="fc-head"><span class="fc-icon">' + svg(f.icon || 'i-layers', 'ic') + '</span><h3>' + esc(f.name) + '</h3>' + (act ? '<span class="fc-badge">Активна</span>' : '') + '</div>' +
+        '<p class="fc-desc">' + esc(f.description || 'Без описания') + '</p>' +
+        '<div class="fc-stats"><div><b>' + cl + '</b><span>клиентов</span></div><div><b>' + dl + '</b><span>сделок</span></div><div><b>' + short(rev) + ' ₽</b><span>выручка</span></div></div>' +
+        '<div class="fc-actions">' +
+        (act ? '' : '<button class="btn btn-primary btn-sm" type="button" data-funnel-activate="' + f.id + '">Сделать активной</button>') +
+        '<button class="btn btn-soft btn-sm" type="button" data-funnel-open="' + f.id + '">' + svg('i-kanban') + 'Канбан</button>' +
+        '<button class="icon-btn icon-btn--sm" type="button" data-funnel-edit="' + f.id + '" title="Редактировать">' + svg('i-edit', 'ic') + '</button>' +
+        '<button class="icon-btn icon-btn--sm act-del" type="button" data-funnel-del="' + f.id + '" title="Удалить">' + svg('i-trash', 'ic') + '</button>' +
+        '</div></article>';
+    });
+    if (AppState.funnels.length < MAX_FUNNELS) {
+      cards.push('<button class="funnel-create-card" type="button" data-action="open-modal" data-modal="modal-funnel"><span>' + svg('i-plus', 'ic') + 'Создать воронку<br><small style="font-weight:600;color:var(--muted)">осталось ' + (MAX_FUNNELS - AppState.funnels.length) + ' из ' + MAX_FUNNELS + '</small></span></button>');
+    }
+    grid.innerHTML = cards.join('');
+    const hint = $('#funnel-limit'); if (hint) hint.hidden = AppState.funnels.length < MAX_FUNNELS;
+    const btn = $('#btn-new-funnel'); if (btn) btn.disabled = AppState.funnels.length >= MAX_FUNNELS;
+  }
+  function removeFunnel(id) {
+    const f = AppState.funnels.find((x) => x.id === id); if (!f) return;
+    confirmDialog('Удалить воронку «' + f.name + '»?', 'Вместе с ней удалятся её клиенты, сделки, задачи, операции и рассылки.', function () {
+      deleteItem('funnels', id, 'Воронка «' + f.name + '» удалена', function () {
+        ['clients', 'deals', 'tasks', 'operations', 'outreach'].forEach((k) => {
+          for (let i = AppState[k].length - 1; i >= 0; i--) if (AppState[k][i].funnelId === id) AppState[k].splice(i, 1);
+        });
+        if (AppState.currentFunnelId === id) AppState.currentFunnelId = AppState.funnels.length ? AppState.funnels[0].id : null;
+      });
+      fillClientSelects();
+      if (!AppState.funnels.length) navigate('home');
+    });
+  }
+
+  /* ═══ 17. КАНБАН ═══ */
+  function renderKanban() {
+    const f = funnel(), all = Deals();
+    const active = all.filter((d) => !d.archived);
+    const archive = all.filter((d) => d.archived).sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
+    setText('#kanban-title', f ? f.name + ' · Воронка' : 'Воронка продаж');
+    setText('#kanban-sub', active.length + ' в работе · pipeline ' + money(active.reduce((s, d) => s + num(d.amount), 0)));
+    setText('#completed-count', String(archive.length));
+    setText('#completed-sum', money(archive.reduce((s, d) => s + num(d.amount), 0)));   // сумма из amount
+    const board = $('#kanban-board'), panel = $('#kanban-completed');
+    if (board) board.hidden = AppState.ui.kanban.archive;
+    if (panel) panel.hidden = !AppState.ui.kanban.archive;
+    const s = $('#kanban-search'); if (s && s.value !== AppState.ui.kanban.query) s.value = AppState.ui.kanban.query;
+
+    const q = AppState.ui.kanban.query.trim().toLowerCase();
+    const match = (d) => !q || (d.title + ' ' + clientLabel(d.clientId) + ' ' + (d.service || '')).toLowerCase().indexOf(q) >= 0;
+
+    STAGES.forEach((stage) => {
+      const col = $('.kanban-col[data-stage="' + stage + '"]'); if (!col) return;
+      const ds = active.filter((d) => d.stage === stage && match(d));
+      const cnt = col.querySelector('[data-col-count]'); if (cnt) cnt.textContent = String(ds.length);
+      const sum = col.querySelector('[data-col-sum]'); if (sum) sum.textContent = short(ds.reduce((a, d) => a + num(d.amount), 0)) + ' ₽';
+      const drop = col.querySelector('.kanban-drop'); if (!drop) return;
+      const idx = STAGES.indexOf(stage), prev = STAGES[idx - 1], next = STAGES[idx + 1];
+      drop.innerHTML = ds.length ? ds.map((d, i) =>
+        '<article class="deal-card" draggable="true" data-deal-id="' + d.id + '" style="animation-delay:' + i * 40 + 'ms">' +
+        '<div class="dc-top">' +
+        (d.clientId ? '<button class="dc-client" type="button" data-client-open="' + d.clientId + '">' + esc(clientLabel(d.clientId)) + '</button>' : '<span class="dc-client dc-client--none">Без клиента</span>') +
+        svg('i-grip', 'ic ic-xs dc-grip') + '</div>' +
+        '<h4 class="dc-title">' + esc(d.title) + '</h4>' +
+        '<div class="dc-bottom"><span class="dc-amount">' + money(d.amount) + '</span>' +
+        '<span class="dc-days">' + days(new Date(d.stageChangedAt || d.createdAt), new Date()) + ' дн</span>' +
+        (d.paid ? '<span class="dc-paid">оплачено</span>' : '') +
+        '<span class="dc-nav">' +
+        (prev ? '<button class="dc-prev" type="button" data-deal-prev="' + d.id + '" title="Назад: ' + STAGE_NAME[prev] + '">' + svg('i-chev-left', 'ic') + '</button>' : '') +
+        (next ? '<button class="dc-next" type="button" data-deal-next="' + d.id + '" title="Вперёд: ' + STAGE_NAME[next] + '">' + svg('i-chev-right', 'ic') + '</button>' : '') +
+        '</span></div></article>').join('')
+        : '<div style="padding:14px 6px;text-align:center;color:var(--muted);font-size:11.5px;font-weight:600">Перетащите сделку сюда</div>';
+    });
+
+    const list = $('#completed-list');
+    if (list) {
+      list.innerHTML = '';
+      if (!archive.length) list.appendChild(emptyBlock('i-flag', 'Завершённых сделок пока нет', 'Нажмите «Завершить сделку» — сумма и доход попадут в Финансы и Аналитику.'));
+      else list.innerHTML = archive.map((d) =>
+        '<div class="completed-item"><span class="ev-ic ev-ic--pay">' + svg('i-check') + '</span>' +
+        '<span class="ci-text"><b>' + esc(d.title) + '</b><i>' + esc(clientLabel(d.clientId)) + ' · ' + dShort(iso(new Date(d.completedAt))) + ' · ' + Math.max(1, days(new Date(d.createdAt), new Date(d.completedAt))) + ' дн</i></span>' +
+        '<span class="amount amount-in">' + money(d.amount) + '</span>' +
+        '<button class="btn btn-soft btn-sm" type="button" data-deal-restore="' + d.id + '">' + svg('i-undo') + 'Вернуть</button>' +
+        '<button class="icon-btn icon-btn--sm act-del" type="button" data-deal-del="' + d.id + '" title="Удалить">' + svg('i-trash', 'ic') + '</button></div>').join('');
+    }
+  }
+  function moveDeal(id, stage) {
+    const d = deal(id);
+    if (!d || STAGES.indexOf(stage) < 0 || d.stage === stage) return;
+    updateItem('deals', id, { stage: stage, stageChangedAt: Date.now() });
+    renderAll();
+    toast('«' + d.title + '» → ' + STAGE_NAME[stage]);
+  }
+  function completeDeal(id) {
+    const d = deal(id); if (!d) return;
+    const paid = dealPaid(id);
+    const rest = Math.max(0, num(d.amount) - paid);
+    updateItem('deals', id, { archived: true, completedAt: Date.now(), stage: 'completion', stageChangedAt: Date.now(), paid: true });
+    if (rest > 0) {
+      // завершение сделки проводит доход в Финансы (связь разделов)
+      AppState.operations.push({
+        id: uid('op'), funnelId: d.funnelId, createdAt: Date.now(),
+        type: 'income', account: 'business', amount: rest,
+        sender: d.clientId ? clientLabel(d.clientId) : 'Заказчик', recipient: 'Мой бизнес',
+        date: today(), category: 'project', clientId: d.clientId || null, dealId: d.id,
+        note: 'Завершение сделки: ' + d.title
+      });
+      saveData();
+    }
+    closeLayer($('#drawer-deal'));
+    renderAll();
+    toast(rest > 0 ? 'Сделка завершена · доход ' + money(rest) + ' проведён в Финансах' : 'Сделка завершена');
+  }
+  function initDnD() {
+    const board = $('#kanban-board'); if (!board) return;
+    board.addEventListener('dragstart', function (e) {
+      const card = e.target.closest('.deal-card'); if (!card) return;
+      e.dataTransfer.setData('text/plain', card.dataset.dealId);
+      e.dataTransfer.effectAllowed = 'move';
+      requestAnimationFrame(() => card.classList.add('is-dragging'));
+    });
+    board.addEventListener('dragend', function (e) {
+      const card = e.target.closest('.deal-card'); if (card) card.classList.remove('is-dragging');
+      $$('.kanban-drop.is-over').forEach((d) => d.classList.remove('is-over'));
+    });
+    board.addEventListener('dragover', function (e) {
+      const drop = e.target.closest('.kanban-drop'); if (!drop) return;
+      e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+      $$('.kanban-drop.is-over').forEach((d) => { if (d !== drop) d.classList.remove('is-over'); });
+      drop.classList.add('is-over');
+    });
+    board.addEventListener('dragleave', function (e) {
+      const drop = e.target.closest('.kanban-drop');
+      if (drop && !drop.contains(e.relatedTarget)) drop.classList.remove('is-over');
+    });
+    board.addEventListener('drop', function (e) {
+      const drop = e.target.closest('.kanban-drop'); if (!drop) return;
+      e.preventDefault(); drop.classList.remove('is-over');
+      moveDeal(e.dataTransfer.getData('text/plain'), drop.dataset.drop);
+    });
+  }
+
+  /* ═══ 18. КЛИЕНТЫ ═══ */
+  function renderClients() {
+    const C = AppState.ui.clients;
+    $$('#clients-status .chip').forEach((b) => b.classList.toggle('is-active', b.dataset.clientStatus === C.status));
+    const s = $('#clients-search'); if (s && s.value !== C.query) s.value = C.query;
+    let rows = Clients();
+    setText('#clients-count', String(rows.length));
+    if (C.status !== 'all') rows = rows.filter((c) => c.status === C.status);
+    const q = C.query.trim().toLowerCase();
+    if (q) rows = rows.filter((c) => [c.name, c.phone, c.email, c.telegram, c.city, c.niche].join(' ').toLowerCase().indexOf(q) >= 0);
+    rows.sort((a, b) => (a.status === 'vip' ? -1 : 0) - (b.status === 'vip' ? -1 : 0) || b.createdAt - a.createdAt);
+
+    const tb = $('#clients-tbody');
+    if (tb) {
+      tb.innerHTML = rows.map((c) => {
+        const ds = Deals().filter((d) => d.clientId === c.id);
+        const paid = clientPaid(c.id);
+        const debt = clientDebt(c.id);
+        const cnt = clientOps(c.id).filter((o) => o.type === 'income').length;
+        return '<tr data-client-id="' + c.id + '" style="cursor:pointer">' +
+          '<td data-label="Клиент"><span class="client-cell"><span class="avatar avatar-sm">' + esc(initials(c.name)) + '</span><span><span class="cell-main">' + esc(c.name) + '</span><span class="cell-sub">' + esc(c.niche || c.city || '—') + '</span></span></span></td>' +
+          '<td data-label="Контакты"><span>' +
+          (c.phone ? '<span class="contact-line">' + svg('i-phone', 'ic ic-xs') + '<a href="tel:' + esc(c.phone) + '">' + esc(c.phone) + '</a></span>' : '') +
+          (c.email ? '<span class="contact-line">' + svg('i-mail', 'ic ic-xs') + '<a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a></span>' : '') +
+          (c.telegram ? '<span class="contact-line">' + svg('i-send', 'ic ic-xs') + esc(c.telegram) + '</span>' : '') +
+          (!c.phone && !c.email && !c.telegram ? '—' : '') + '</span></td>' +
+          '<td data-label="Заказы"><span class="cell-main">' + ds.length + '</span><span class="cell-sub">' + money(ds.reduce((s2, d) => s2 + num(d.amount), 0)) + '</span></td>' +
+          '<td data-label="Платежи"><span class="amount amount-in">' + money(paid) + '</span><span class="cell-sub">' + (cnt ? 'платежей: ' + cnt : 'платежей нет') + '</span>' + (debt > 0 ? '<span class="cell-sub txt-danger">долг ' + money(debt) + '</span>' : '') + '</td>' +
+          '<td data-label="Заметки"><span class="notes-cell">' + esc(c.notes || '—') + '</span></td>' +
+          '<td data-label="Статус"><span class="badge badge--' + c.status + '">' + STATUS_NAME[c.status] + '</span></td>' +
+          '<td class="td-actions"><div class="row-actions">' +
+          '<button class="icon-btn icon-btn--sm" type="button" data-client-edit="' + c.id + '" title="Редактировать">' + svg('i-edit', 'ic') + '</button>' +
+          '<button class="icon-btn icon-btn--sm act-del" type="button" data-client-del="' + c.id + '" title="Удалить">' + svg('i-trash', 'ic') + '</button>' +
+          '</div></td></tr>';
+      }).join('');
+    }
+    const table = $('#clients-table'); if (table) table.hidden = !rows.length;
+    const box = $('#clients-empty');
+    if (box) {
+      box.innerHTML = '';
+      if (!rows.length) box.appendChild(emptyBlock('i-users', 'Клиентов не найдено', 'Добавьте первого клиента — карточка свяжет сделки, платежи и задачи.', { label: '＋ Новый клиент', fn: () => openModal('modal-client') }));
+    }
+  }
+  function openClient(id) {
+    const c = client(id); if (!c) return;
+    UI.clientId = id; renderClientDrawer(c); openLayer('#drawer-client');
+  }
+  function renderClientDrawer(c) {
+    setText('#client-avatar', initials(c.name));
+    setText('#client-name', c.name);
+    setText('#client-since', 'Клиент с ' + monthYear(c.createdAt) + ' · ' + (c.niche || 'ниша не указана'));
+    const b = $('#client-status-badge');
+    if (b) { b.textContent = STATUS_NAME[c.status]; b.className = 'pill badge--' + c.status; }
+    const ds = Deals().filter((d) => d.clientId === c.id);
+    setText('#client-deals-count', String(ds.length));
+    setText('#client-paid', money(clientPaid(c.id)));
+    setText('#client-debt', money(clientDebt(c.id)));
+
+    const call = $('#client-call'), mail = $('#client-mail');
+    if (call) { if (c.phone) { call.href = 'tel:' + c.phone.replace(/[^\d+]/g, ''); call.style.opacity = 1; call.style.pointerEvents = 'auto'; } else { call.href = '#'; call.style.opacity = .35; call.style.pointerEvents = 'none'; } }
+    if (mail) { if (c.email) { mail.href = 'mailto:' + c.email; mail.style.opacity = 1; mail.style.pointerEvents = 'auto'; } else { mail.href = '#'; mail.style.opacity = .35; mail.style.pointerEvents = 'none'; } }
+
+    const lines = [];
+    if (c.phone) lines.push(['i-phone', 'Телефон', '<a href="tel:' + esc(c.phone) + '">' + esc(c.phone) + '</a>']);
+    if (c.email) lines.push(['i-mail', 'Почта', '<a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>']);
+    if (c.telegram) lines.push(['i-send', 'Telegram', '<a href="https://t.me/' + esc(c.telegram.replace('@', '')) + '" target="_blank" rel="noopener">' + esc(c.telegram) + '</a>']);
+    if (c.city) lines.push(['i-target', 'Город', '<b>' + esc(c.city) + '</b>']);
+    const cc = $('#client-contacts');
+    if (cc) cc.innerHTML = lines.length ? lines.map((l) => '<div class="cc-line"><span class="mini-ic mini-ic--blue">' + svg(l[0]) + '</span><span><span class="lbl">' + l[1] + '</span>' + l[2] + '</span></div>').join('') : '<p class="card-sub">Контакты не заполнены</p>';
+
+    const cd = $('#client-deals');
+    if (cd) cd.innerHTML = ds.length ? '<div class="mini-list">' + ds.map((d) =>
+      '<div class="ml-item" data-client-deal="' + d.id + '" style="cursor:pointer"><span class="ev-ic">' + svg('i-kanban') + '</span>' +
+      '<span class="ml-text"><span class="ml-title">' + esc(d.title) + '</span><span class="ml-sub">' + STAGE_NAME[d.stage] + (d.archived ? ' · завершена' : '') + '</span></span>' +
+      '<span class="ml-amount">' + money(d.amount) + '</span></div>').join('') + '</div>' : '<p class="card-sub">Сделок пока нет</p>';
+
+    const pays = clientOps(c.id);
+    const cp = $('#client-payments');
+    if (cp) cp.innerHTML = pays.length ? '<div class="mini-list">' + pays.map((o) =>
+      '<div class="ml-item ml-item--' + (o.type === 'income' ? 'in' : 'out') + '"><span class="ev-ic ev-ic--pay">' + svg(o.type === 'income' ? 'i-arr-up' : 'i-arr-down') + '</span>' +
+      '<span class="ml-text"><span class="ml-title">' + esc(o.note || CAT_NAME[o.category] || 'Операция') + '</span><span class="ml-sub">' + dShort(o.date) + ' · ' + (CAT_NAME[o.category] || 'Прочее') + '</span></span>' +
+      '<span class="ml-amount">' + (o.type === 'income' ? '+' : '−') + money(o.amount) + '</span></div>').join('') + '</div>' : '<p class="card-sub">Платежей пока нет</p>';
+
+    const notes = $('#client-notes'); if (notes) notes.value = c.notes || '';
+  }
+
+  /* ═══ 19. DRAWER СДЕЛКИ ═══ */
+  function openDeal(id) {
+    const d = deal(id); if (!d) return;
+    UI.dealId = id; renderDealDrawer(d); openLayer('#drawer-deal');
+  }
+  function renderDealDrawer(d) {
+    setText('#deal-title', d.title);
+    setText('#deal-client-name', d.clientId ? clientLabel(d.clientId) : 'Клиент не указан');
+    const link = $('#deal-client-link');
+    if (link) { link.dataset.clientId = d.clientId || ''; link.disabled = !d.clientId; }
+    setText('#deal-amount', money(d.amount));
+    setText('#deal-service', d.service || 'Услуга не указана');
+    const idx = STAGES.indexOf(d.stage);
+    $$('#deal-stepper button').forEach((b, i) => {
+      b.classList.toggle('is-current', i === idx && !d.archived);
+      b.classList.toggle('is-passed', i < idx || d.archived);
+    });
+    const meta = $('#deal-meta');
+    if (meta) {
+      meta.innerHTML = [
+        ['Создана', dFull(iso(new Date(d.createdAt)))],
+        ['Старт работ', dFull(d.startDate)],
+        ['В текущем этапе', days(new Date(d.stageChangedAt || d.createdAt), new Date()) + ' дн'],
+        ['План', d.planDays ? d.planDays + ' дней' : '—'],
+        ['Оплачено по сделке', money(dealPaid(d.id))],
+        ['Статус', d.archived ? 'Завершена' : STAGE_NAME[d.stage]]
+      ].map((l) => '<div class="dm-line"><span>' + l[0] + '</span><b>' + l[1] + '</b></div>').join('');
+    }
+    const note = $('#deal-note'); if (note) { note.textContent = d.note || ''; note.hidden = !d.note; }
+    const cb = $('#deal-complete-btn'); if (cb) cb.hidden = d.archived;
+    const pb = $('#deal-pay-btn'); if (pb) pb.hidden = d.archived;
+  }
+  function renderDrawers() {
+    if ($('#drawer-client') && $('#drawer-client').classList.contains('is-open') && UI.clientId) {
+      const c = client(UI.clientId);
+      if (c) renderClientDrawer(c); else closeLayer($('#drawer-client'));
+    }
+    if ($('#drawer-deal') && $('#drawer-deal').classList.contains('is-open') && UI.dealId) {
+      const d = deal(UI.dealId);
+      if (d) renderDealDrawer(d); else closeLayer($('#drawer-deal'));
+    }
+  }
+
+  /* ═══ 20. РАССЫЛКИ ═══ */
   function renderOutreachStats() {
-    const wrap = $('#outreach-stats'); if (!wrap) return;
-    const all = fOutreach();
-    const sent = all.filter(o => o.status !== 'draft').length;
-    const replied = all.filter(o => ['replied', 'interested', 'client'].includes(o.status)).length;
-    const interest = all.filter(o => ['interested', 'client'].includes(o.status) || o.interest === 'hot').length;
-    const clients = all.filter(o => o.status === 'client').length;
-    wrap.innerHTML = [
+    const box = $('#outreach-stats'); if (!box) return;
+    const all = Outreach();
+    const sent = all.filter((o) => o.status !== 'draft').length;
+    const replied = all.filter((o) => ['replied', 'interested', 'client'].indexOf(o.status) >= 0).length;
+    const interest = all.filter((o) => ['interested', 'client'].indexOf(o.status) >= 0 || o.interest === 'hot').length;
+    const clients = all.filter((o) => o.status === 'client').length;
+    box.innerHTML = [
       ['i-send', all.length, 'всего'], ['i-upload', sent, 'отправлено'], ['i-chat', replied, 'ответили'],
       ['i-flame', interest, 'есть интерес'], ['i-users', clients, 'клиенты']
-    ].map(([ic, v, l], i) => `<span class="stat-chip" style="animation-delay:${i * 50}ms"><span class="stat-chip-ic">${icon(ic)}</span><b>${v}</b><span>${l}</span></span>`).join('');
+    ].map((r, i) => '<span class="stat-chip" style="animation-delay:' + i * 45 + 'ms"><span class="stat-chip-ic">' + svg(r[0]) + '</span><b>' + r[1] + '</b><span>' + r[2] + '</span></span>').join('');
   }
   function renderOutreach() {
     renderOutreachStats();
-    let rows = fOutreach();
-    if (State.outreach.status !== 'all') rows = rows.filter(o => o.status === State.outreach.status);
-    const q = State.outreach.search.trim().toLowerCase();
-    if (q) rows = rows.filter(o => OUT_FIELDS.map(f => o[f[0]]).join(' ').toLowerCase().includes(q));
-    rows.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt - a.createdAt);
+    const O = AppState.ui.outreach;
+    const sel = $('#outreach-status-filter'); if (sel) sel.value = O.status;
+    const s = $('#outreach-search'); if (s && s.value !== O.query) s.value = O.query;
+    let rows = Outreach();                       // никаких лимитов на количество
+    if (O.status !== 'all') rows = rows.filter((o) => o.status === O.status);
+    const q = O.query.trim().toLowerCase();
+    if (q) rows = rows.filter((o) => OUT_FIELDS.map((f) => o[f[0]]).join(' ').toLowerCase().indexOf(q) >= 0);
+    rows.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || b.createdAt - a.createdAt);
+
     const cell = (o, k) => {
       const v = o[k];
-      if (k === 'link') return v ? `<a class="link-a" href="${esc(v)}" target="_blank" rel="noopener">открыть${icon('i-external', 'ic ic-xs')}</a>` : '—';
-      if (k === 'status') return `<span class="badge badge--${v}">${OUT_STATUS[v] || v}</span>`;
-      if (k === 'interest') return INTEREST[v] || '—';
-      if (k === 'potential') return POTENTIAL[v] || '—';
-      if (k === 'profileState') return PROFILE[v] || '—';
-      if (k === 'price') return v ? fmtMoney(v) : '—';
-      if (k === 'date' || k === 'replyDate') return v ? fmtDate(v) : '—';
+      if (k === 'link') return v ? '<a class="link-a" href="' + esc(v) + '" target="_blank" rel="noopener">открыть' + svg('i-external', 'ic ic-xs') + '</a>' : '—';
+      if (k === 'status') return '<span class="badge badge--' + v + '">' + (OUT_STATUS_NAME[v] || v) + '</span>';
+      if (k === 'interest') return INTEREST_NAME[v] || '—';
+      if (k === 'potential') return POTENTIAL_NAME[v] || '—';
+      if (k === 'profileState') return PROFILE_NAME[v] || '—';
+      if (k === 'price') return v ? money(v) : '—';
+      if (k === 'date' || k === 'replyDate') return v ? dShort(v) : '—';
       return esc(v || '—');
     };
-    $('#outreach-tbody').innerHTML = rows.map((o, i) => `
-      <tr data-outreach-id="${o.id}" style="cursor:pointer">
-        <td class="td-num">${i + 1}</td><td class="td-sticky">${esc(o.business)}</td>
-        ${OUT_FIELDS.slice(1).map(f => `<td>${cell(o, f[0])}</td>`).join('')}
-        <td class="td-actions"><div class="row-actions">
-          <button class="icon-btn icon-btn--sm" type="button" data-outreach-edit="${o.id}" title="Редактировать">${icon('i-edit', 'ic')}</button>
-          <button class="icon-btn icon-btn--sm act-del" type="button" data-outreach-del="${o.id}" title="Удалить">${icon('i-trash', 'ic')}</button></div></td>
-      </tr>`).join('');
-    $('#outreach-table').hidden = !rows.length;
-    const ew = $('#outreach-empty'); ew.innerHTML = '';
-    if (!rows.length) ew.appendChild(emptyNode('i-send', 'Записей нет', 'Добавьте бизнес в аутрич-таблицу: 20 полей от зацепки до результата.', { label: '＋ Запись', fn: () => openModal('modal-outreach') }));
+    const tb = $('#outreach-tbody');
+    if (tb) {
+      tb.innerHTML = rows.map((o, i) =>
+        '<tr data-outreach-id="' + o.id + '" style="cursor:pointer"><td class="td-num">' + (i + 1) + '</td>' +
+        '<td class="td-sticky">' + esc(o.business) + '</td>' +
+        OUT_FIELDS.slice(1).map((f) => '<td>' + cell(o, f[0]) + '</td>').join('') +
+        '<td class="td-actions"><div class="row-actions">' +
+        '<button class="icon-btn icon-btn--sm" type="button" data-out-edit="' + o.id + '" title="Редактировать">' + svg('i-edit', 'ic') + '</button>' +
+        '<button class="icon-btn icon-btn--sm act-del" type="button" data-out-del="' + o.id + '" title="Удалить">' + svg('i-trash', 'ic') + '</button>' +
+        '</div></td></tr>').join('');
+    }
+    const table = $('#outreach-table'); if (table) table.hidden = !rows.length;
+    const box = $('#outreach-empty');
+    if (box) {
+      box.innerHTML = '';
+      if (!rows.length) box.appendChild(emptyBlock('i-send', 'Записей нет', 'Добавьте бизнес в аутрич-таблицу: 20 полей от зацепки до результата.', { label: '＋ Запись', fn: () => openModal('modal-outreach') }));
+    }
   }
   function exportCSV() {
-    const rows = fOutreach();
-    if (!rows.length) { showToast('Нечего экспортировать', { danger: true }); return; }
-    const head = OUT_FIELDS.map(f => f[1]).join(';');
-    const body = rows.map(o => OUT_FIELDS.map(f => { let v = o[f[0]] ?? ''; if (f[0] === 'status') v = OUT_STATUS[v] || v; v = String(v); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(';')).join('\n');
-    downloadFile('fr-crm-outreach.csv', '\uFEFF' + head + '\n' + body, 'text/csv;charset=utf-8');
-    showToast('CSV выгружен');
+    const rows = Outreach();
+    if (!rows.length) { toast('Нечего экспортировать', { danger: true }); return; }
+    const head = OUT_FIELDS.map((f) => f[1]).join(';');
+    const body = rows.map((o) => OUT_FIELDS.map((f) => {
+      let v = o[f[0]] == null ? '' : o[f[0]];
+      if (f[0] === 'status') v = OUT_STATUS_NAME[v] || v;
+      v = String(v);
+      return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+    }).join(';')).join('\n');
+    download('fr-crm-outreach.csv', '\uFEFF' + head + '\n' + body, 'text/csv;charset=utf-8');
+    toast('CSV выгружен');
   }
-  function downloadFile(name, content, type) {
+  function download(name, content, type) {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([content], { type })); a.download = name;
+    a.href = URL.createObjectURL(new Blob([content], { type: type }));
+    a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
 
-  /* ─── 21. ПОИСК ─── */
-  function renderSearchResults(q, wrap, isGlobal = false) {
-    if (!wrap) return;
-    q = q.trim().toLowerCase();
-    if (!q) { if (isGlobal) { wrap.innerHTML = '<p class="sr-group-title">Начните вводить — клиенты, сделки, задачи, операции, рассылки</p>'; wrap.hidden = false; } else wrap.hidden = true; return; }
-    const hit = s => String(s || '').toLowerCase().includes(q), g = [];
-    const cl = fClients().filter(c => hit(c.name) || hit(c.phone) || hit(c.email) || hit(c.niche)).slice(0, 5);
-    const dl = fDeals().filter(d => hit(d.title) || hit(d.service) || hit(clientName(d.clientId))).slice(0, 5);
-    const tk = fTasks().filter(t => hit(t.title) || hit(t.description)).slice(0, 5);
-    const op = fOps().filter(o => hit(o.sender) || hit(o.recipient) || hit(o.note) || hit(clientName(o.clientId))).slice(0, 5);
-    const ot = fOutreach().filter(o => hit(o.business) || hit(o.niche) || hit(o.city) || hit(o.offer)).slice(0, 5);
-    if (cl.length) g.push(['Клиенты', cl.map(c => ['i-user', c.name, `${CLIENT_STATUS[c.status]} · оплачено ${fmtMoney(getClientTotalPaid(c.id))}`, 'client', c.id])]);
-    if (dl.length) g.push(['Сделки', dl.map(d => ['i-kanban', d.title, `${STAGE_LABELS[d.stage]} · ${fmtMoney(d.amount)}`, 'deal', d.id])]);
-    if (tk.length) g.push(['Задачи', tk.map(t => [t.done ? 'i-check' : 'i-tasks', t.title, `${fmtDate(t.date)} · ${CX_LABELS[t.complexity]}`, 'task', t.id])]);
-    if (op.length) g.push(['Операции', op.map(o => [o.type === 'income' ? 'i-arr-up' : 'i-arr-down', `${o.sender} → ${o.recipient}`, `${fmtMoney(o.amount)} · ${fmtDate(o.date)}`, 'op', o.id])]);
-    if (ot.length) g.push(['Рассылки', ot.map(o => ['i-send', o.business, `${OUT_STATUS[o.status]} · ${o.city || o.niche || ''}`, 'outreach', o.id])]);
-    wrap.innerHTML = g.length ? g.map(x => `<p class="sr-group-title">${x[0]}</p>` + x[1].map(i => `<button class="sr-item" type="button" data-sr-type="${i[3]}" data-sr-id="${i[4]}"><span class="sr-ic">${icon(i[0])}</span><span class="sr-text"><b>${esc(i[1])}</b><i>${esc(i[2])}</i></span></button>`).join('')).join('') : '<p class="sr-group-title">Ничего не найдено</p>';
-    wrap.hidden = false;
+  /* ═══ 21. ПОИСК ═══ */
+  function searchInto(query, box, isGlobal) {
+    if (!box) return;
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) {
+      if (isGlobal) { box.innerHTML = '<p class="sr-group-title">Начните вводить — клиенты, сделки, задачи, операции, рассылки</p>'; box.hidden = false; }
+      else box.hidden = true;                    // пусто → контент не сдвигается
+      return;
+    }
+    const hit = (s) => String(s || '').toLowerCase().indexOf(q) >= 0;
+    const groups = [];
+    const cs = Clients().filter((c) => hit(c.name) || hit(c.phone) || hit(c.email) || hit(c.niche)).slice(0, 5);
+    const ds = Deals().filter((d) => hit(d.title) || hit(d.service) || hit(clientLabel(d.clientId))).slice(0, 5);
+    const ts = Tasks().filter((t) => hit(t.title) || hit(t.description)).slice(0, 5);
+    const os = Ops().filter((o) => hit(o.sender) || hit(o.recipient) || hit(o.note) || hit(clientLabel(o.clientId))).slice(0, 5);
+    const ot = Outreach().filter((o) => hit(o.business) || hit(o.niche) || hit(o.city) || hit(o.offer)).slice(0, 5);
+    if (cs.length) groups.push(['Клиенты', cs.map((c) => ['i-user', c.name, STATUS_NAME[c.status] + ' · оплачено ' + money(clientPaid(c.id)), 'client', c.id])]);
+    if (ds.length) groups.push(['Сделки', ds.map((d) => ['i-kanban', d.title, STAGE_NAME[d.stage] + ' · ' + money(d.amount), 'deal', d.id])]);
+    if (ts.length) groups.push(['Задачи', ts.map((t) => [t.done ? 'i-check' : 'i-tasks', t.title, dShort(t.date) + ' · ' + CX_NAME[t.complexity], 'task', t.id])]);
+    if (os.length) groups.push(['Операции', os.map((o) => [o.type === 'income' ? 'i-arr-up' : 'i-arr-down', o.sender + ' → ' + o.recipient, money(o.amount) + ' · ' + dShort(o.date), 'op', o.id])]);
+    if (ot.length) groups.push(['Рассылки', ot.map((o) => ['i-send', o.business, (OUT_STATUS_NAME[o.status] || '') + ' · ' + (o.city || o.niche || ''), 'out', o.id])]);
+    box.innerHTML = groups.length
+      ? groups.map((g) => '<p class="sr-group-title">' + g[0] + '</p>' + g[1].map((i) =>
+        '<button class="sr-item" type="button" data-sr-kind="' + i[3] + '" data-sr-id="' + i[4] + '"><span class="sr-ic">' + svg(i[0]) + '</span><span class="sr-text"><b>' + esc(i[1]) + '</b><i>' + esc(i[2]) + '</i></span></button>').join('')).join('')
+      : '<p class="sr-group-title">Ничего не найдено</p>';
+    box.hidden = false;                          // блок в потоке → сдвигает счета вниз
   }
-  function handleSearchPick(type, id) {
-    closeAllModals(); $('#home-search-results').hidden = true; $('#home-search-input').value = '';
-    if (type === 'client') { navigate('clients'); openClientDrawer(id); }
-    if (type === 'deal') { navigate('kanban'); openDealDrawer(id); }
-    if (type === 'task') { const t = State.data.tasks.find(x => x.id === id); if (t) { State.tasks.cursor = fromISO(t.date); State.tasks.view = 'day'; State.tasks.status = 'all'; } navigate('tasks'); }
-    if (type === 'op') { const o = State.data.operations.find(x => x.id === id); if (o) focusOperationInFinance(o); navigate('finance'); }
-    if (type === 'outreach') { const o = State.data.outreach.find(x => x.id === id); if (o) State.outreach.search = o.business; navigate('outreach'); }
+  function pickSearch(kind, id) {
+    closeModals();
+    const hb = $('#home-search-results'); if (hb) hb.hidden = true;
+    const hi = $('#home-search-input'); if (hi) hi.value = '';
+    if (kind === 'client') { navigate('clients'); openClient(id); return; }
+    if (kind === 'deal') { navigate('kanban'); openDeal(id); return; }
+    if (kind === 'task') {
+      const t = AppState.tasks.find((x) => x.id === id);
+      if (t) { AppState.ui.tasks.cursor = t.date; AppState.ui.tasks.view = 'day'; AppState.ui.tasks.status = 'all'; }
+      navigate('tasks'); return;
+    }
+    if (kind === 'op') {
+      const o = AppState.operations.find((x) => x.id === id);
+      if (o) focusOperation(o);
+      navigate('finance'); return;
+    }
+    if (kind === 'out') {
+      const o = AppState.outreach.find((x) => x.id === id);
+      if (o) AppState.ui.outreach.query = o.business;
+      navigate('outreach');
+    }
   }
 
-  /* ═══ 22. ФОРМЫ ═══ */
-  const FORM_HANDLERS = {};
-  function runForm(id, e) {
-    if (e.defaultPrevented) return;
-    e.preventDefault(); e.stopPropagation();
-    const form = (e.target && e.target.closest && e.target.closest('form')) || document.getElementById(id);
-    if (!form) return;
-    const fd = Object.fromEntries(new FormData(form).entries());
-    try { FORM_HANDLERS[id](fd, form); }
-    catch (err) { console.error('fr.CRM submit:', id, err); showToast('Ошибка сохранения', { danger: true }); }
+  /* ═══ 22. УВЕДОМЛЕНИЯ ═══ */
+  function notifications() {
+    const out = [], t = today();
+    Tasks().filter((x) => !x.done && x.date === t).forEach((x) => out.push({ id: 't_' + x.id, icon: 'i-clock', title: 'Задача сегодня: ' + x.title, sub: x.time ? 'в ' + x.time : 'без времени', time: 'сегодня', nav: 'tasks', date: x.date }));
+    Tasks().filter((x) => !x.done && x.date < t).forEach((x) => out.push({ id: 'o_' + x.id, icon: 'i-flame', title: 'Просрочено: ' + x.title, sub: dShort(x.date), time: days(parseISO(x.date), new Date()) + ' дн', nav: 'tasks', date: x.date }));
+    Clients().forEach((c) => { const d = clientDebt(c.id); if (d > 0) out.push({ id: 'd_' + c.id, icon: 'i-wallet', title: 'Долг: ' + c.name, sub: money(d), time: 'ждёт', nav: 'clients', clientId: c.id }); });
+    Deals().filter((d) => !d.archived && days(new Date(d.stageChangedAt || d.createdAt), new Date()) > 7).forEach((d) => out.push({ id: 's_' + d.id, icon: 'i-kanban', title: 'Сделка без движения: ' + d.title, sub: STAGE_NAME[d.stage], time: 'давно', nav: 'kanban', dealId: d.id }));
+    Outreach().filter((o) => o.status === 'replied' || o.status === 'interested').forEach((o) => out.push({ id: 'r_' + o.id, icon: 'i-send', title: 'Ответ в рассылке: ' + o.business, sub: o.nextStep || 'нужен следующий шаг', time: dShort(o.replyDate || o.date), nav: 'outreach', outId: o.id }));
+    return out.slice(0, 30);
   }
-  function bindForm(id, handler) {
-    FORM_HANDLERS[id] = handler;
-    const form = document.getElementById(id);
-    if (form) form.addEventListener('submit', e => runForm(id, e));
-    else console.warn('fr.CRM: форма не найдена', id);
-  }
-  function upsert(arrName, fd, base, extra = {}) {
-    const isNew = !fd.id;
-    const id = fd.id || uid();
-    commit(data => {
-      const arr = data[arrName];
-      const found = isNew ? null : arr.find(x => x.id === String(id));
-      if (found) Object.assign(found, base);
-      else arr.push({ id, funnelId: State.currentFunnelId, createdAt: Date.now(), ...extra, ...base });
+  function renderNotifications() {
+    const box = $('#notif-list'); if (!box) return;
+    const items = notifications();
+    box.innerHTML = '';
+    if (!items.length) { box.appendChild(emptyBlock('i-bell', 'Тишина и порядок', 'Просроченных задач, долгов и забытых сделок нет.')); return; }
+    items.forEach((n) => {
+      const tpl = $('#tpl-notif'); if (!tpl) return;
+      const node = tpl.content.cloneNode(true).firstElementChild;
+      node.classList.toggle('is-unread', AppState.ui.notifsRead.indexOf(n.id) < 0);
+      node.querySelector('.notif-ic').innerHTML = svg(n.icon, 'ic');
+      node.querySelector('.notif-text b').textContent = n.title;
+      node.querySelector('.notif-text i').textContent = n.sub;
+      node.querySelector('.notif-time').textContent = n.time;
+      node.addEventListener('click', function () {
+        if (AppState.ui.notifsRead.indexOf(n.id) < 0) { AppState.ui.notifsRead.push(n.id); saveData(); }
+        closeLayer($('#drawer-notifs'));
+        if (n.date) { AppState.ui.tasks.cursor = n.date; AppState.ui.tasks.view = 'day'; AppState.ui.tasks.status = 'all'; }
+        navigate(n.nav);
+        if (n.clientId) openClient(n.clientId);
+        if (n.dealId) openDeal(n.dealId);
+        if (n.outId) { const o = AppState.outreach.find((x) => x.id === n.outId); if (o) { AppState.ui.outreach.query = o.business; renderOutreach(); } }
+        renderChrome();
+      });
+      box.appendChild(node);
     });
-    return { id, isNew };
+  }
+
+  /* ═══ 23. EMPTY-STATE ═══ */
+  function emptyBlock(iconId, title, text, action) {
+    const tpl = $('#tpl-empty');
+    if (!tpl) { const d = document.createElement('div'); d.className = 'empty'; d.innerHTML = '<p class="empty-title">' + esc(title) + '</p><p class="empty-text">' + esc(text) + '</p>'; return d; }
+    const node = tpl.content.cloneNode(true).firstElementChild;
+    if (iconId) node.querySelector('.empty-ic').innerHTML = svg(iconId, 'ic');
+    node.querySelector('.empty-title').textContent = title;
+    node.querySelector('.empty-text').textContent = text;
+    const btn = node.querySelector('.empty-btn');
+    if (action) { btn.textContent = action.label; btn.addEventListener('click', action.fn); } else btn.remove();
+    return node;
+  }
+
+  /* ═══ 24. СЕЛЕКТЫ КЛИЕНТОВ ═══ */
+  function fillClientSelects() {
+    const list = Clients().slice().sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+    [['#op-client', '— без клиента —'], ['#task-client', '— без клиента —'], ['#deal-client', '— без клиента (опционально) —']].forEach((pair) => {
+      const sel = $(pair[0]); if (!sel) return;
+      const keep = sel.value;
+      const html = ['<option value="">' + pair[1] + '</option>'];
+      list.forEach((c) => html.push('<option value="' + c.id + '">' + esc(c.name) + (c.status === 'archive' ? ' · архив' : '') + '</option>'));
+      if (keep && !list.some((c) => c.id === keep)) html.push('<option value="' + keep + '">' + esc(clientLabel(keep)) + '</option>');
+      sel.innerHTML = html.join('');
+      sel.value = keep && Array.prototype.some.call(sel.options, (o) => o.value === keep) ? keep : '';
+    });
+  }
+
+  /* ═══ 25. МОДАЛКИ ═══ */
+  function openModal(id, ctx) {
+    ctx = ctx || {};
+    closeSheets(); hideMenu();
+    const modal = $('#' + id); if (!modal) return;
+    const form = modal.querySelector('form');
+    if (form) form.reset();
+
+    if (id === 'modal-operation') {
+      setText('#op-title-h', ctx.op ? 'Редактировать операцию' : 'Новая операция');
+      fillClientSelects();
+      const f = $('#form-operation');
+      f.elements.id.value = ctx.op ? ctx.op.id : '';
+      f.elements.type.value = (ctx.op && ctx.op.type) || ctx.type || 'income';
+      $('#op-account').value = (ctx.op && ctx.op.account) || ctx.account || 'business';
+      $('#op-amount').value = ctx.op ? ctx.op.amount : (ctx.amount || '');
+      $('#op-sender').value = ctx.op ? ctx.op.sender : (ctx.sender || (ctx.type === 'expense' ? 'Мой бизнес' : ''));
+      $('#op-recipient').value = ctx.op ? ctx.op.recipient : (ctx.type === 'expense' ? '' : 'Мой бизнес');
+      $('#op-date').value = (ctx.op && ctx.op.date) || today();
+      $('#op-category').value = (ctx.op && ctx.op.category) || 'project';
+      $('#op-client').value = (ctx.op && ctx.op.clientId) || ctx.clientId || '';
+      $('#op-note').value = (ctx.op && ctx.op.note) || ctx.note || '';
+      UI.pendingDealId = ctx.dealId || null;
+    }
+
+    if (id === 'modal-task') {
+      setText('#task-title-h', ctx.task ? 'Редактировать задачу' : 'Новая задача');
+      fillClientSelects();
+      const f = $('#form-task');
+      f.elements.id.value = ctx.task ? ctx.task.id : '';
+      $('#task-title').value = ctx.task ? ctx.task.title : '';
+      $('#task-description').value = (ctx.task && ctx.task.description) || '';
+      $('#task-date').value = (ctx.task && ctx.task.date) || ctx.date || today();
+      $('#task-time').value = (ctx.task && ctx.task.time) || '';
+      $('#task-complexity').value = (ctx.task && ctx.task.complexity) || 'medium';
+      $('#task-priority').value = (ctx.task && ctx.task.priority) || 'medium';
+      $('#task-client').value = (ctx.task && ctx.task.clientId) || ctx.clientId || '';
+      $('#task-done').checked = !!(ctx.task && ctx.task.done);
+    }
+
+    if (id === 'modal-client') {
+      setText('#cl-title-h', ctx.client ? 'Редактировать клиента' : 'Новый клиент');
+      const f = $('#form-client'), c = ctx.client;
+      f.elements.id.value = c ? c.id : '';
+      $('#cl-name').value = c ? c.name : '';
+      $('#cl-phone').value = (c && c.phone) || '';
+      $('#cl-email').value = (c && c.email) || '';
+      $('#cl-telegram').value = (c && c.telegram) || '';
+      $('#cl-city').value = (c && c.city) || '';
+      $('#cl-niche').value = (c && c.niche) || '';
+      $('#cl-status').value = (c && c.status) || 'active';
+      $('#cl-source').value = (c && c.source) || 'other';
+      $('#cl-notes').value = (c && c.notes) || '';
+    }
+
+    if (id === 'modal-deal') {
+      setText('#deal-title-h', ctx.deal ? 'Редактировать сделку' : 'Новая сделка');
+      fillClientSelects();
+      const f = $('#form-deal'), d = ctx.deal;
+      f.elements.id.value = d ? d.id : '';
+      $('#deal-form-title').value = d ? d.title : '';
+      $('#deal-client').value = (d && d.clientId) || ctx.clientId || '';   // клиент НЕ обязателен
+      $('#deal-service-input').value = (d && d.service) || '';
+      $('#deal-amount-input').value = d ? d.amount : '';
+      $('#deal-stage').value = (d && d.stage) || ctx.stage || 'warmup';
+      $('#deal-start').value = (d && d.startDate) || today();
+      $('#deal-plan').value = (d && d.planDays) || '';
+      $('#deal-note-input').value = (d && d.note) || '';
+    }
+
+    if (id === 'modal-funnel') {
+      if (!ctx.funnel && AppState.funnels.length >= MAX_FUNNELS) { toast('Лимит: максимум ' + MAX_FUNNELS + ' воронки', { danger: true }); return; }
+      setText('#fn-title-h', ctx.funnel ? 'Редактировать воронку' : 'Новая воронка');
+      const f = $('#form-funnel'), x = ctx.funnel;
+      f.elements.id.value = x ? x.id : '';
+      $('#fn-name').value = x ? x.name : '';
+      f.elements.icon.value = (x && x.icon) || 'i-pen';
+      f.elements.color.value = (x && x.color) || 'blue';
+      $('#fn-description').value = (x && x.description) || '';
+    }
+
+    if (id === 'modal-account') {
+      $('#acc-target').value = ctx.account || 'savings';
+      syncAccountForm();
+    }
+
+    if (id === 'modal-outreach') {
+      setText('#out-title-h', ctx.row ? 'Редактировать запись' : 'Запись рассылки');
+      const f = $('#form-outreach');
+      f.elements.id.value = ctx.row ? ctx.row.id : '';
+      OUT_FIELDS.forEach((p) => { if (f.elements[p[0]]) f.elements[p[0]].value = ctx.row ? (ctx.row[p[0]] == null ? '' : ctx.row[p[0]]) : ''; });
+      $('#out-channel').value = (ctx.row && ctx.row.channel) || 'telegram';
+      $('#out-date').value = (ctx.row && ctx.row.date) || today();
+    }
+
+    if (id === 'modal-settings') {
+      const size = (JSON.stringify(AppState).length / 1024).toFixed(1);
+      setText('#storage-info', AppState.funnels.length + ' воронок · ' + AppState.clients.length + ' клиентов · ' + AppState.deals.length + ' сделок · ' + AppState.operations.length + ' операций · ' + AppState.outreach.length + ' рассылок · ' + size + ' КБ');
+      const t = $('#theme-toggle'); if (t) t.checked = AppState.ui.theme === 'dark';
+    }
+
+    if (id === 'modal-search') {
+      const i = $('#global-search-input'); if (i) i.value = '';
+      searchInto('', $('#global-search-results'), true);
+    }
+
+    openLayer('#' + id);
+  }
+  function syncAccountForm() {
+    const t = $('#acc-target').value;
+    const gw = $('#account-goal-wrap'), lw = $('#account-limit-wrap');
+    if (gw) gw.hidden = t !== 'savings';
+    if (lw) lw.hidden = t !== 'personal';
+    $('#acc-goal').value = AppState.accounts.savingsGoal;
+    $('#acc-limit').value = AppState.accounts.personalLimit;
+  }
+
+  /* ═══ 26. ФОРМЫ: preventDefault → сбор → push/patch → saveData → close → render ═══ */
+  function bindForm(id, handler) {
+    const form = document.getElementById(id);
+    if (!form) { console.warn('[fr.CRM] форма не найдена: ' + id); return; }
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      const fd = {};
+      new FormData(form).forEach((v, k) => { fd[k] = v; });
+      try { handler(fd, form); }
+      catch (err) { console.error('[fr.CRM] submit ' + id, err); toast('Ошибка сохранения', { danger: true }); }
+    });
   }
 
   function initForms() {
-    /* КЛИЕНТЫ */
-    bindForm('form-client', fd => {
-      if (!fd.name?.trim()) { showToast('Укажите имя клиента', { danger: true }); return; }
-      const base = { name: fd.name.trim(), phone: (fd.phone || '').trim(), email: (fd.email || '').trim(), telegram: (fd.telegram || '').trim(), city: (fd.city || '').trim(), niche: (fd.niche || '').trim(), status: fd.status || 'active', source: fd.source || 'other', notes: (fd.notes || '').trim() };
-      const { isNew } = upsert('clients', fd, base);
-      closeModal('modal-client');
-      populateClientSelects();
-      refresh();
-      if (isNew) navigate('clients');
-      showToast(isNew ? 'Клиент добавлен в базу' : 'Клиент обновлён');
-    });
-
-    /* СДЕЛКИ */
-    bindForm('form-deal', fd => {
-      if (!fd.title?.trim()) { showToast('Укажите название сделки', { danger: true }); return; }
-      const clientId = (val('deal-client') || fd.clientId || '') || null;
-      const base = { title: fd.title.trim(), clientId, service: (fd.service || '').trim(), amount: num(fd.amount), stage: fd.stage || 'warmup', startDate: fd.startDate || todayISO(), planDays: num(fd.planDays) || null, note: (fd.note || '').trim() };
-      const isNew = !fd.id, id = fd.id || uid();
-      commit(data => {
-        const found = isNew ? null : data.deals.find(x => x.id === String(id));
-        if (found) { const changed = found.stage !== base.stage; Object.assign(found, base); if (changed) found.stageChangedAt = Date.now(); }
-        else data.deals.push({ id, funnelId: State.currentFunnelId, createdAt: Date.now(), stageChangedAt: Date.now(), completedAt: null, archived: false, paid: false, ...base });
-      });
-      closeModal('modal-deal'); refresh();
-      if (isNew) navigate('kanban');
-      showToast(isNew ? 'Сделка на доске' : 'Сделка обновлена');
-    });
-
-    /* ЗАДАЧИ */
-    bindForm('form-task', fd => {
-      if (!fd.title?.trim() || !fd.date) { showToast('Укажите название и дату задачи', { danger: true }); return; }
-      const base = { title: fd.title.trim(), description: (fd.description || '').trim(), date: fd.date, time: fd.time || '', complexity: fd.complexity || 'medium', priority: fd.priority || 'medium', clientId: (val('task-client') || fd.clientId || '') || null, done: !!fd.done };
-      const isNew = !fd.id, id = fd.id || uid();
-      commit(data => {
-        const f = isNew ? null : data.tasks.find(x => x.id === String(id));
-        if (f) { Object.assign(f, base); f.doneAt = base.done ? (f.doneAt || Date.now()) : null; }
-        else data.tasks.push({ id, funnelId: State.currentFunnelId, createdAt: Date.now(), doneAt: base.done ? Date.now() : null, ...base });
-      });
-      closeModal('modal-task'); refresh();
-      if (isNew) navigate('tasks');
-      showToast(isNew ? 'Задача создана — KPI обновлён' : 'Задача обновлена');
-    });
-
-    /* ═══ ПРОБЛЕМА 2: сохранение операции ═══ */
-    bindForm('form-operation', (fd, form) => {
-      const type = form.elements.type?.value || fd.type || 'income';
-      const account = val('op-account') || fd.account || 'business';
-      const amount = num(val('op-amount') || fd.amount);
-      const sender = val('op-sender') || (fd.sender || '').trim();
-      const recipient = val('op-recipient') || (fd.recipient || '').trim();
-      const date = val('op-date') || fd.date || todayISO();
-      const category = val('op-category') || fd.category || 'other';
-      const note = val('op-note') || (fd.note || '').trim();
-      /* clientId читаем напрямую из селекта #op-client */
-      const clientId = (document.getElementById('op-client')?.value || fd.clientId || '').trim() || null;
-      const editId = form.elements.id?.value || fd.id || '';
-
-      if (!(amount > 0)) { showToast('Введите сумму больше нуля', { danger: true }); $('#op-amount')?.focus(); return; }
-      if (!sender) { showToast('Укажите отправителя', { danger: true }); $('#op-sender')?.focus(); return; }
-      if (!recipient) { showToast('Укажите получателя', { danger: true }); $('#op-recipient')?.focus(); return; }
-      if (!date) { showToast('Укажите дату операции', { danger: true }); $('#op-date')?.focus(); return; }
-
-      const payload = { type, account, amount, sender, recipient, date, category, clientId, note };
-      if (State.pendingDealId) payload.dealId = State.pendingDealId;
-
-      let saved;
-      if (editId) {
-        const idx = State.data.operations.findIndex(o => o.id === String(editId));
-        if (idx >= 0) { Object.assign(State.data.operations[idx], payload); saved = State.data.operations[idx]; }
-      }
-      if (!saved) {
-        saved = { id: uid(), funnelId: State.currentFunnelId, createdAt: Date.now(), ...payload };
-        State.data.operations.push(saved);           // ← push, не перезапись
-      }
-      if (saved.dealId) {
-        const d = dealById(saved.dealId);
-        if (d) d.paid = State.data.operations.some(o => o.dealId === d.id && o.type === 'income');
-      }
-      State.data.ui.currentFunnelId = State.currentFunnelId;
-      saveData(State.data);                          // ← localStorage
-      State.pendingDealId = null;
-
-      closeModal('modal-operation');                 // ← закрыть модалку
-      form.reset();
-      focusOperationInFinance(saved);
-      renderFinance();                               // ← таблица и графики
-      renderClients();                               // ← «Оплачено» у клиента
-      renderHome();
-      renderGlobal();
-      refreshOpenDrawers();
-      navigate('finance');
-
-      const total = clientId ? getClientTotalPaid(clientId) : 0;
-      showToast(editId
-        ? 'Операция обновлена'
-        : (type === 'income' && clientId ? `Платёж сохранён · оплачено клиентом: ${fmtMoney(total)}` : 'Операция сохранена'));
-    });
-
-    /* ВОРОНКИ */
-    bindForm('form-funnel', fd => {
-      if (!fd.name?.trim()) { showToast('Укажите название воронки', { danger: true }); return; }
-      if (!fd.id && State.data.funnels.length >= MAX_FUNNELS) { showToast(`Лимит: максимум ${MAX_FUNNELS} воронки`, { danger: true }); return; }
-      const base = { name: fd.name.trim(), icon: fd.icon || 'i-pen', color: fd.color || 'blue', description: (fd.description || '').trim() };
-      const isNew = !fd.id, id = fd.id || uid();
-      commit(data => {
-        const f = isNew ? null : data.funnels.find(x => x.id === String(id));
-        if (f) Object.assign(f, base);
-        else { data.funnels.push({ id, createdAt: Date.now(), ...base }); State.currentFunnelId = id; }
-      });
-      closeModal('modal-funnel'); populateClientSelects(); refresh();
-      if (isNew) navigate('funnels');
-      showToast(isNew ? `Воронка «${base.name}» создана и активна` : 'Воронка обновлена');
-    });
-
-    /* РАССЫЛКИ */
-    bindForm('form-outreach', fd => {
-      if (!fd.business?.trim()) { showToast('Укажите название бизнеса', { danger: true }); return; }
-      const base = {};
-      OUT_FIELDS.forEach(f => base[f[0]] = (fd[f[0]] || '').toString().trim());
-      base.channel = fd.channel || 'telegram';
-      base.price = num(fd.price);
-      const { isNew } = upsert('outreach', fd, base);
-      closeModal('modal-outreach'); refresh();
-      if (isNew) navigate('outreach');
-      showToast(isNew ? 'Запись добавлена в рассылки' : 'Запись обновлена');
-    });
-
-    /* СЧЕТА */
-    bindForm('form-account', () => {
-      const t = $('#acc-target').value;
-      commit(data => {
-        if (t === 'savings') data.accounts.savingsGoal = Math.max(0, num($('#acc-goal').value));
-        else data.accounts.personalLimit = Math.max(0, num($('#acc-limit').value));
-      });
-      closeModal('modal-account'); refresh(); showToast('Настройки счёта сохранены');
-    });
-
-    /* страховка: если прямой listener не сработал — делегируем на документ */
-    document.addEventListener('submit', e => {
-      const id = e.target?.id;
-      if (id && FORM_HANDLERS[id]) runForm(id, e);
-    });
-  }
-
-  /* ─── 23. НАСТРОЙКИ ─── */
-  function initSettings() {
-    $('#btn-export')?.addEventListener('click', () => { downloadFile('fr-crm-backup.json', JSON.stringify(State.data, null, 2), 'application/json'); showToast('Резервная копия сохранена'); });
-    $('#file-import')?.addEventListener('change', e => {
-      const file = e.target.files[0]; if (!file) return;
-      const r = new FileReader();
-      r.onload = () => {
-        try {
-          const p = JSON.parse(r.result);
-          if (!p || !Array.isArray(p.funnels)) throw new Error('bad');
-          State.data = sanitizeDB(p);
-          State.currentFunnelId = State.data.ui.currentFunnelId || State.data.funnels[0]?.id || null;
-          saveData(State.data); closeAllModals(); populateClientSelects(); renderGlobal(); navigate('home');
-          showToast('Данные импортированы');
-        } catch (err) { showToast('Файл повреждён или не является базой fr. CRM', { danger: true }); }
+    /* КЛИЕНТ */
+    bindForm('form-client', function (fd) {
+      const name = String(fd.name || '').trim();
+      if (!name) { toast('Укажите имя клиента', { danger: true }); return; }
+      const data = {
+        name: name, phone: String(fd.phone || '').trim(), email: String(fd.email || '').trim(),
+        telegram: String(fd.telegram || '').trim(), city: String(fd.city || '').trim(), niche: String(fd.niche || '').trim(),
+        status: fd.status || 'active', source: fd.source || 'other', notes: String(fd.notes || '').trim()
       };
-      r.readAsText(file); e.target.value = '';
+      const isNew = !fd.id;
+      if (isNew) createItem('clients', data); else updateItem('clients', fd.id, data);
+      fillClientSelects();
+      closeModal('#modal-client');
+      renderAll();
+      if (isNew) navigate('clients');
+      toast(isNew ? 'Клиент добавлен в базу' : 'Клиент обновлён');
     });
-    $('#btn-wipe')?.addEventListener('click', () => askConfirm('Стереть все данные?', 'Все воронки, клиенты, сделки и рассылки будут удалены.', () => {
-      State.data = emptyDB(); State.currentFunnelId = null; saveData(State.data);
-      closeAllModals(); closeDrawers(); populateClientSelects(); renderGlobal(); navigate('home'); showToast('Данные стёрты');
-    }));
+
+    /* ОПЕРАЦИЯ (платёж) */
+    bindForm('form-operation', function (fd, form) {
+      const amount = num($('#op-amount').value || fd.amount);
+      const sender = String($('#op-sender').value || fd.sender || '').trim();
+      const recipient = String($('#op-recipient').value || fd.recipient || '').trim();
+      const date = $('#op-date').value || fd.date || today();
+      if (amount <= 0 || !sender || !recipient || !date) { toast('Заполните сумму, отправителя, получателя и дату', { danger: true }); return; }
+      const clientSel = $('#op-client');
+      const data = {
+        type: form.elements.type.value || fd.type || 'income',
+        account: $('#op-account').value || 'business',
+        amount: amount, sender: sender, recipient: recipient, date: date,
+        category: $('#op-category').value || 'other',
+        clientId: (clientSel && clientSel.value) || null,      // привязка к клиенту
+        note: String($('#op-note').value || '').trim()
+      };
+      if (UI.pendingDealId) data.dealId = UI.pendingDealId;
+      const isNew = !fd.id;
+      let saved;
+      if (isNew) saved = createItem('operations', data);
+      else { updateItem('operations', fd.id, data); saved = AppState.operations.find((o) => o.id === fd.id); }
+      if (data.dealId) {
+        const d = deal(data.dealId);
+        if (d) updateItem('deals', d.id, { paid: dealPaid(d.id) > 0 });
+      }
+      UI.pendingDealId = null;
+      saveData();
+      closeModal('#modal-operation');
+      form.reset();
+      focusOperation(saved || data);
+      renderAll();
+      if (AppState.currentScreen !== 'finance') navigate('finance');
+      toast(isNew
+        ? (data.type === 'income' && data.clientId ? 'Платёж сохранён · оплачено клиентом: ' + money(clientPaid(data.clientId)) : 'Операция сохранена — балансы и графики обновлены')
+        : 'Операция обновлена');
+    });
+
+    /* СДЕЛКА (клиент опционален) */
+    bindForm('form-deal', function (fd) {
+      const title = String(fd.title || '').trim();
+      if (!title) { toast('Укажите название сделки', { danger: true }); return; }
+      const data = {
+        title: title, clientId: fd.clientId || null, service: String(fd.service || '').trim(),
+        amount: num(fd.amount), stage: fd.stage || 'warmup', startDate: fd.startDate || today(),
+        planDays: num(fd.planDays) || null, note: String(fd.note || '').trim()
+      };
+      const isNew = !fd.id;
+      if (isNew) {
+        createItem('deals', Object.assign({ stageChangedAt: Date.now(), completedAt: null, archived: false, paid: false }, data));
+      } else {
+        const old = deal(fd.id);
+        const patch = Object.assign({}, data);
+        if (old && old.stage !== data.stage) patch.stageChangedAt = Date.now();
+        updateItem('deals', fd.id, patch);
+      }
+      closeModal('#modal-deal');
+      renderAll();
+      if (isNew) navigate('kanban');
+      toast(isNew ? 'Сделка на доске' : 'Сделка обновлена');
+    });
+
+    /* ЗАДАЧА */
+    bindForm('form-task', function (fd) {
+      const title = String(fd.title || '').trim();
+      if (!title || !fd.date) { toast('Укажите название и дату задачи', { danger: true }); return; }
+      const done = !!fd.done;
+      const data = {
+        title: title, description: String(fd.description || '').trim(), date: fd.date, time: fd.time || '',
+        complexity: fd.complexity || 'medium', priority: fd.priority || 'medium', clientId: fd.clientId || null, done: done
+      };
+      const isNew = !fd.id;
+      if (isNew) createItem('tasks', Object.assign({ doneAt: done ? Date.now() : null }, data));
+      else {
+        const old = AppState.tasks.find((t) => t.id === fd.id);
+        updateItem('tasks', fd.id, Object.assign({ doneAt: done ? ((old && old.doneAt) || Date.now()) : null }, data));
+      }
+      closeModal('#modal-task');
+      renderAll();
+      if (isNew) navigate('tasks');
+      toast(isNew ? 'Задача создана — KPI обновлён' : 'Задача обновлена');
+    });
+
+    /* ВОРОНКА (только push) */
+    bindForm('form-funnel', function (fd) {
+      const name = String(fd.name || '').trim();
+      if (!name) { toast('Укажите название воронки', { danger: true }); return; }
+      if (!fd.id && AppState.funnels.length >= MAX_FUNNELS) { toast('Лимит: максимум ' + MAX_FUNNELS + ' воронки', { danger: true }); return; }
+      const data = { name: name, icon: fd.icon || 'i-pen', color: fd.color || 'blue', description: String(fd.description || '').trim() };
+      const isNew = !fd.id;
+      if (isNew) {
+        const f = { id: uid('funnel'), createdAt: Date.now(), name: data.name, icon: data.icon, color: data.color, description: data.description };
+        AppState.funnels.push(f);                 // старые воронки не затираются
+        AppState.currentFunnelId = f.id;
+        saveData();
+      } else updateItem('funnels', fd.id, data);
+      fillClientSelects();
+      closeModal('#modal-funnel');
+      renderAll();
+      if (isNew) navigate('funnels');
+      toast(isNew ? 'Воронка «' + data.name + '» создана и активна' : 'Воронка обновлена');
+    });
+
+    /* РАССЫЛКА (без лимитов) */
+    bindForm('form-outreach', function (fd) {
+      const business = String(fd.business || '').trim();
+      if (!business) { toast('Укажите название бизнеса', { danger: true }); return; }
+      const data = {};
+      OUT_FIELDS.forEach((p) => { data[p[0]] = String(fd[p[0]] == null ? '' : fd[p[0]]).trim(); });
+      data.channel = fd.channel || 'telegram';
+      data.price = num(fd.price);
+      const isNew = !fd.id;
+      if (isNew) createItem('outreach', data); else updateItem('outreach', fd.id, data);
+      closeModal('#modal-outreach');
+      renderAll();
+      if (isNew) navigate('outreach');
+      toast(isNew ? 'Запись добавлена в рассылки' : 'Запись обновлена');
+    });
+
+    /* НАСТРОЙКИ СЧЕТОВ */
+    bindForm('form-account', function () {
+      const target = $('#acc-target').value;
+      if (target === 'savings') AppState.accounts.savingsGoal = Math.max(0, num($('#acc-goal').value));
+      else AppState.accounts.personalLimit = Math.max(0, num($('#acc-limit').value));
+      saveData();
+      closeModal('#modal-account');
+      renderAll();
+      toast('Настройки счёта сохранены');
+    });
   }
 
-  /* ─── 24. КЛИКИ ─── */
+  /* ═══ 27. НАСТРОЙКИ: экспорт / импорт / сброс ═══ */
+  function initSettings() {
+    const exp = $('#btn-export');
+    if (exp) exp.addEventListener('click', function () {
+      download('fr-crm-backup.json', JSON.stringify(AppState, null, 2), 'application/json');
+      toast('Резервная копия сохранена');
+    });
+    const imp = $('#file-import');
+    if (imp) imp.addEventListener('change', function (e) {
+      const file = e.target.files && e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function () {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (!parsed || !Array.isArray(parsed.funnels)) throw new Error('bad structure');
+          replaceState(parsed);
+          saveData(); fillClientSelects(); closeModals(); applyTheme(AppState.ui.theme, true); navigate('home');
+          toast('Данные импортированы');
+        } catch (err) { toast('Файл повреждён или не является базой fr. CRM', { danger: true }); }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+    const wipe = $('#btn-wipe');
+    if (wipe) wipe.addEventListener('click', function () {
+      confirmDialog('Стереть все данные?', 'Все воронки, клиенты, сделки, операции и рассылки будут удалены.', function () {
+        replaceState(defaults());
+        saveData(); fillClientSelects(); closeModals(); closeDrawers(); applyTheme(AppState.ui.theme, true); navigate('home');
+        toast('Данные стёрты. Начнём с чистого листа');
+      });
+    });
+    const theme = $('#theme-toggle');
+    if (theme) theme.addEventListener('change', function () { applyTheme(theme.checked ? 'dark' : 'light', false); });
+  }
+
+  /* ═══ 28. КЛИКИ (единая делегация) ═══ */
   function initClicks() {
-    document.addEventListener('click', e => {
-      const closer = e.target.closest('[data-close]');
-      if (closer) { closeOverlay(closer.closest('.modal, .drawer, .sheet')); return; }
-      if (!$('#funnel-menu').hidden && !e.target.closest('#funnel-menu') && !e.target.closest('[data-action="funnel-menu"]')) hidePopover();
-      const nav = e.target.closest('[data-nav]');
-      if (nav) { if (nav.dataset.nav === 'finance') State.fin.anchor = todayISO(); navigate(nav.dataset.nav); return; }
-      const act = e.target.closest('[data-action]');
+    document.addEventListener('click', function (e) {
+      const t = e.target;
+
+      const closer = t.closest('[data-close]');
+      if (closer) { closeLayer(closer.closest('.modal, .drawer, .sheet')); return; }
+
+      const menu = $('#funnel-menu');
+      if (menu && !menu.hidden && !t.closest('#funnel-menu') && !t.closest('[data-action="funnel-menu"]')) hideMenu();
+
+      const nav = t.closest('[data-nav]');
+      if (nav) {
+        if (nav.dataset.nav === 'finance') AppState.ui.fin.anchor = today();
+        navigate(nav.dataset.nav); return;
+      }
+
+      const act = t.closest('[data-action]');
       if (act) {
         const a = act.dataset.action;
         if (a === 'funnel-menu') toggleFunnelMenu(act);
-        if (a === 'open-search') openModal('modal-search');
-        if (a === 'open-modal') openModal(act.dataset.modal, { account: act.dataset.account });
-        if (a === 'open-quick') openOverlay('#sheet-quick');
-        if (a === 'open-more') openOverlay('#sheet-more');
-        if (a === 'start') { const c = ensureFunnel(); populateClientSelects(); renderGlobal(); navigate('home'); showToast(c ? 'Добро пожаловать в fr. CRM' : 'С возвращением'); }
-        if (a === 'edit-account') openModal('modal-account', { account: act.dataset.account });
-        if (a === 'account-op') openModal('modal-operation', { account: act.dataset.account, type: act.dataset.type });
-        if (a === 'goto-finance') { State.fin.account = act.dataset.account || 'business'; State.fin.anchor = todayISO(); navigate('finance'); }
-        if (a === 'add-deal') openModal('modal-deal', { stage: act.dataset.stage });
+        else if (a === 'open-search') openModal('modal-search');
+        else if (a === 'open-modal') openModal(act.dataset.modal, { account: act.dataset.account });
+        else if (a === 'open-quick') openLayer('#sheet-quick');
+        else if (a === 'open-more') openLayer('#sheet-more');
+        else if (a === 'start') { const created = ensureFunnel(); fillClientSelects(); navigate('home'); toast(created ? 'Добро пожаловать в fr. CRM' : 'С возвращением'); }
+        else if (a === 'edit-account') openModal('modal-account', { account: act.dataset.account });
+        else if (a === 'account-op') openModal('modal-operation', { account: act.dataset.account, type: act.dataset.type });
+        else if (a === 'goto-finance') { AppState.ui.fin.account = act.dataset.account || 'business'; AppState.ui.fin.anchor = today(); navigate('finance'); }
+        else if (a === 'add-deal') openModal('modal-deal', { stage: act.dataset.stage });
         return;
       }
-      const fs = e.target.closest('[data-funnel-switch]'); if (fs) { switchFunnel(fs.dataset.funnelSwitch); return; }
-      const fa = e.target.closest('[data-funnel-activate]'); if (fa) { switchFunnel(fa.dataset.funnelActivate); renderFunnels(); return; }
-      const fo = e.target.closest('[data-funnel-open]'); if (fo) { State.currentFunnelId = fo.dataset.funnelOpen; commit(d => { d.ui.currentFunnelId = State.currentFunnelId; }); populateClientSelects(); renderGlobal(); navigate('kanban'); return; }
-      const fe = e.target.closest('[data-funnel-edit]'); if (fe) { openModal('modal-funnel', { funnel: State.data.funnels.find(f => f.id === fe.dataset.funnelEdit) }); return; }
-      const fdl = e.target.closest('[data-funnel-del]'); if (fdl) { deleteFunnel(fdl.dataset.funnelDel); return; }
 
-      const fac = e.target.closest('[data-fin-account]'); if (fac) { State.fin.account = fac.dataset.finAccount; renderFinance(); return; }
-      const fp = e.target.closest('[data-fin-period]'); if (fp) { State.fin.period = fp.dataset.finPeriod; renderFinance(); return; }
-      const ft = e.target.closest('[data-fin-type]'); if (ft) { State.fin.type = ft.dataset.finType; renderFinance(); return; }
-      const oe = e.target.closest('[data-op-edit]'); if (oe) { openModal('modal-operation', { op: State.data.operations.find(o => o.id === oe.dataset.opEdit) }); return; }
-      const od = e.target.closest('[data-op-del]'); if (od) { const o = State.data.operations.find(x => x.id === od.dataset.opDel); askConfirm('Удалить операцию?', `${o.sender} → ${o.recipient} · ${fmtMoney(o.amount)}`, () => removeWithUndo('Операция удалена', d => { d.operations = d.operations.filter(x => x.id !== o.id); })); return; }
+      /* воронки */
+      let el;
+      if ((el = t.closest('[data-funnel-switch]'))) { switchFunnel(el.dataset.funnelSwitch); return; }
+      if ((el = t.closest('[data-funnel-activate]'))) { switchFunnel(el.dataset.funnelActivate); return; }
+      if ((el = t.closest('[data-funnel-open]'))) { AppState.currentFunnelId = el.dataset.funnelOpen; saveData(); fillClientSelects(); navigate('kanban'); return; }
+      if ((el = t.closest('[data-funnel-edit]'))) { openModal('modal-funnel', { funnel: AppState.funnels.find((f) => f.id === el.dataset.funnelEdit) }); return; }
+      if ((el = t.closest('[data-funnel-del]'))) { removeFunnel(el.dataset.funnelDel); return; }
 
-      const tv = e.target.closest('[data-tasks-view]'); if (tv) { State.tasks.view = tv.dataset.tasksView; renderTasks(); return; }
-      const tc = e.target.closest('[data-task-cx]'); if (tc) { State.tasks.complexity = tc.dataset.taskCx; renderTasks(); return; }
-      const ts = e.target.closest('[data-task-status]'); if (ts) { State.tasks.status = ts.dataset.taskStatus; renderTasks(); return; }
-      if (e.target.closest('#cal-prev')) { const T = State.tasks; T.cursor = T.view === 'month' ? new Date(T.cursor.getFullYear(), T.cursor.getMonth() - 1, 1) : addDays(T.cursor, T.view === 'week' ? -7 : -1); renderTasks(); return; }
-      if (e.target.closest('#cal-next')) { const T = State.tasks; T.cursor = T.view === 'month' ? new Date(T.cursor.getFullYear(), T.cursor.getMonth() + 1, 1) : addDays(T.cursor, T.view === 'week' ? 7 : 1); renderTasks(); return; }
-      if (e.target.closest('#cal-today')) { State.tasks.cursor = startOfDay(new Date()); renderTasks(); return; }
-      const cd = e.target.closest('[data-cal-date]'); if (cd) { State.tasks.cursor = fromISO(cd.dataset.calDate); renderTasks(); return; }
-      const tt = e.target.closest('[data-task-toggle]'); if (tt) {
-        commit(d => { const t = d.tasks.find(x => x.id === tt.dataset.taskToggle); if (t) { t.done = !t.done; t.doneAt = t.done ? Date.now() : null; } });
-        renderTasks(); renderGlobal(); if (State.currentScreen === 'analytics') renderAnalytics();
-        showToast('Статус задачи обновлён — KPI пересчитан'); return;
-      }
-      const te = e.target.closest('[data-task-edit]'); if (te) { openModal('modal-task', { task: State.data.tasks.find(x => x.id === te.dataset.taskEdit) }); return; }
-      const td = e.target.closest('[data-task-del]'); if (td) { const t = State.data.tasks.find(x => x.id === td.dataset.taskDel); askConfirm('Удалить задачу?', `«${t.title}»`, () => removeWithUndo('Задача удалена', d => { d.tasks = d.tasks.filter(x => x.id !== t.id); })); return; }
-
-      const cs = e.target.closest('[data-client-status]'); if (cs) { State.clients.status = cs.dataset.clientStatus; renderClients(); return; }
-      const co = e.target.closest('[data-client-open]'); if (co) { if (co.dataset.clientOpen) openClientDrawer(co.dataset.clientOpen); return; }
-      const ce = e.target.closest('[data-client-edit]'); if (ce) { openModal('modal-client', { client: clientById(ce.dataset.clientEdit) }); return; }
-      const cdel = e.target.closest('[data-client-del]'); if (cdel) {
-        const c = clientById(cdel.dataset.clientDel); if (!c) return;
-        askConfirm(`Удалить клиента «${c.name}»?`, 'Сделки и платежи останутся без привязки.', () => removeWithUndo('Клиент удалён', d => {
-          d.clients = d.clients.filter(x => x.id !== c.id);
-          ['deals', 'tasks', 'operations'].forEach(k => d[k].forEach(x => { if (x.clientId === c.id) x.clientId = null; }));
-        })); return;
-      }
-      const crow = e.target.closest('tr[data-client-id]'); if (crow && !e.target.closest('a, button')) { openClientDrawer(crow.dataset.clientId); return; }
-
-      if (e.target.closest('#btn-completed')) { State.kanban.showCompleted = !State.kanban.showCompleted; renderKanban(); return; }
-      if (e.target.closest('#btn-completed-back')) { State.kanban.showCompleted = false; renderKanban(); return; }
-      const dp = e.target.closest('[data-deal-prev]'); if (dp) { const d = dealById(dp.dataset.dealPrev); const p = STAGES[STAGES.indexOf(d.stage) - 1]; if (p) moveDeal(d.id, p); return; }
-      const dn = e.target.closest('[data-deal-next]'); if (dn) { const d = dealById(dn.dataset.dealNext); const n = STAGES[STAGES.indexOf(d.stage) + 1]; if (n) moveDeal(d.id, n); return; }
-      const dr = e.target.closest('[data-deal-restore]'); if (dr) {
-        commit(d => { const x = d.deals.find(v => v.id === dr.dataset.dealRestore); if (x) { x.archived = false; x.completedAt = null; x.stageChangedAt = Date.now(); x.paid = d.operations.some(o => o.dealId === x.id && o.type === 'income'); } });
-        renderKanban(); renderGlobal(); showToast('Сделка возвращена на доску'); return;
-      }
-      const ddel = e.target.closest('[data-deal-del]'); if (ddel) { const d = dealById(ddel.dataset.dealDel); askConfirm('Удалить сделку?', `«${d.title}» · ${fmtMoney(d.amount)}`, () => removeWithUndo('Сделка удалена', x => { x.deals = x.deals.filter(v => v.id !== d.id); })); return; }
-      const dcard = e.target.closest('.deal-card'); if (dcard && !e.target.closest('button')) { openDealDrawer(dcard.dataset.dealId); return; }
-
-      if (e.target.closest('#client-add-deal')) { openModal('modal-deal', { clientId: State.drawer.clientId }); return; }
-      if (e.target.closest('#client-add-task')) { openModal('modal-task', { clientId: State.drawer.clientId }); return; }
-      if (e.target.closest('#client-add-pay')) { const c = clientById(State.drawer.clientId); if (c) openModal('modal-operation', { type: 'income', account: 'business', clientId: c.id, sender: c.name }); return; }
-      if (e.target.closest('#client-edit-btn')) { openModal('modal-client', { client: clientById(State.drawer.clientId) }); return; }
-      if (e.target.closest('#client-delete-btn')) {
-        const c = clientById(State.drawer.clientId); if (!c) return;
-        askConfirm(`Удалить клиента «${c.name}»?`, 'Сделки и платежи останутся без привязки.', () => { closeOverlay($('#drawer-client')); removeWithUndo('Клиент удалён', d => { d.clients = d.clients.filter(x => x.id !== c.id); ['deals', 'tasks', 'operations'].forEach(k => d[k].forEach(x => { if (x.clientId === c.id) x.clientId = null; })); }); });
+      /* финансы */
+      if ((el = t.closest('[data-fin-account]'))) { AppState.ui.fin.account = el.dataset.finAccount; saveData(); renderFinance(); return; }
+      if ((el = t.closest('[data-fin-period]'))) { AppState.ui.fin.period = el.dataset.finPeriod; saveData(); renderFinance(); return; }
+      if ((el = t.closest('[data-fin-type]'))) { AppState.ui.fin.type = el.dataset.finType; saveData(); renderFinance(); return; }
+      if ((el = t.closest('[data-op-edit]'))) { openModal('modal-operation', { op: AppState.operations.find((o) => o.id === el.dataset.opEdit) }); return; }
+      if ((el = t.closest('[data-op-del]'))) {
+        const o = AppState.operations.find((x) => x.id === el.dataset.opDel); if (!o) return;
+        confirmDialog('Удалить операцию?', o.sender + ' → ' + o.recipient + ' · ' + money(o.amount), function () { deleteItem('operations', o.id, 'Операция удалена'); });
         return;
       }
-      if (e.target.closest('#client-notes-save')) { const c = clientById(State.drawer.clientId); if (c) { commit(d => { const x = d.clients.find(v => v.id === c.id); if (x) x.notes = $('#client-notes').value.trim(); }); renderClients(); showToast('Заметка сохранена'); } return; }
-      const cdeal = e.target.closest('[data-client-deal]'); if (cdeal) { openDealDrawer(cdeal.dataset.clientDeal); return; }
 
-      const dlink = e.target.closest('#deal-client-link'); if (dlink) { if (dlink.dataset.clientId) openClientDrawer(dlink.dataset.clientId); return; }
-      const dst = e.target.closest('[data-deal-stage]'); if (dst) { moveDeal(State.drawer.dealId, dst.dataset.dealStage); return; }
-      if (e.target.closest('#deal-pay-btn')) {
-        const d = dealById(State.drawer.dealId); if (!d) return;
-        openModal('modal-operation', { type: 'income', account: 'business', clientId: d.clientId, sender: d.clientId ? clientName(d.clientId) : 'Заказчик', amount: Math.max(0, num(d.amount) - dealPaid(d.id)) || d.amount, note: d.title, dealId: d.id });
+      /* задачи */
+      if ((el = t.closest('[data-tasks-view]'))) { AppState.ui.tasks.view = el.dataset.tasksView; saveData(); renderTasks(); return; }
+      if ((el = t.closest('[data-task-cx]'))) { AppState.ui.tasks.complexity = el.dataset.taskCx; saveData(); renderTasks(); return; }
+      if ((el = t.closest('[data-task-status]'))) { AppState.ui.tasks.status = el.dataset.taskStatus; saveData(); renderTasks(); return; }
+      if (t.closest('#cal-prev')) { stepCursor(-1); return; }
+      if (t.closest('#cal-next')) { stepCursor(1); return; }
+      if (t.closest('#cal-today')) { AppState.ui.tasks.cursor = today(); saveData(); renderTasks(); return; }
+      if ((el = t.closest('[data-cal-date]'))) { AppState.ui.tasks.cursor = el.dataset.calDate; saveData(); renderTasks(); return; }
+      if ((el = t.closest('[data-task-toggle]'))) {
+        const task = AppState.tasks.find((x) => x.id === el.dataset.taskToggle); if (!task) return;
+        updateItem('tasks', task.id, { done: !task.done, doneAt: !task.done ? Date.now() : null });
+        renderAll(); toast(!task.done ? 'Задача выполнена — KPI обновлён' : 'Задача возвращена в работу');
         return;
       }
-      if (e.target.closest('#deal-complete-btn')) { completeDeal(State.drawer.dealId); return; }
-      if (e.target.closest('#deal-edit-btn')) { openModal('modal-deal', { deal: dealById(State.drawer.dealId) }); return; }
-      if (e.target.closest('#deal-delete-btn')) { const d = dealById(State.drawer.dealId); if (!d) return; askConfirm('Удалить сделку?', `«${d.title}»`, () => { closeOverlay($('#drawer-deal')); removeWithUndo('Сделка удалена', x => { x.deals = x.deals.filter(v => v.id !== d.id); }); }); return; }
-
-      const ore = e.target.closest('[data-outreach-edit]'); if (ore) { openModal('modal-outreach', { row: State.data.outreach.find(o => o.id === ore.dataset.outreachEdit) }); return; }
-      const ord = e.target.closest('[data-outreach-del]'); if (ord) { const o = State.data.outreach.find(x => x.id === ord.dataset.outreachDel); askConfirm('Удалить запись?', `«${o.business}»`, () => removeWithUndo('Запись удалена', d => { d.outreach = d.outreach.filter(x => x.id !== o.id); })); return; }
-      const orow = e.target.closest('tr[data-outreach-id]'); if (orow && !e.target.closest('a, button')) { openModal('modal-outreach', { row: State.data.outreach.find(o => o.id === orow.dataset.outreachId) }); return; }
-      if (e.target.closest('#btn-outreach-csv')) { exportCSV(); return; }
-
-      if (e.target.closest('#btn-report-refresh')) { renderAnalytics(); showToast('Отчёт пересобран'); return; }
-      if (e.target.closest('#btn-report-copy')) {
-        const t = State.reportPlain;
-        (navigator.clipboard?.writeText(t) || Promise.reject()).then(() => showToast('Отчёт скопирован')).catch(() => { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); showToast('Отчёт скопирован'); });
+      if ((el = t.closest('[data-task-edit]'))) { openModal('modal-task', { task: AppState.tasks.find((x) => x.id === el.dataset.taskEdit) }); return; }
+      if ((el = t.closest('[data-task-del]'))) {
+        const task = AppState.tasks.find((x) => x.id === el.dataset.taskDel); if (!task) return;
+        confirmDialog('Удалить задачу?', '«' + task.title + '»', function () { deleteItem('tasks', task.id, 'Задача удалена'); });
         return;
       }
-      if (e.target.closest('#btn-report-download')) { downloadFile('fr-crm-report.txt', State.reportPlain, 'text/plain;charset=utf-8'); showToast('Отчёт .txt сохранён'); return; }
-      if (e.target.closest('#btn-notifs')) { renderNotifs(); openOverlay('#drawer-notifs'); return; }
-      if (e.target.closest('#btn-notifs-read')) { commit(d => { computeNotifs().forEach(n => { if (!d.notifsRead.includes(n.id)) d.notifsRead.push(n.id); }); }); renderGlobal(); renderNotifs(); showToast('Все уведомления прочитаны'); return; }
-      if (e.target.closest('#confirm-ok')) { const cb = State.confirmCb; State.confirmCb = null; closeModal('modal-confirm'); cb && cb(); return; }
-      const sr = e.target.closest('[data-sr-type]'); if (sr) { handleSearchPick(sr.dataset.srType, sr.dataset.srId); return; }
+
+      /* клиенты */
+      if ((el = t.closest('[data-client-status]'))) { AppState.ui.clients.status = el.dataset.clientStatus; saveData(); renderClients(); return; }
+      if ((el = t.closest('[data-client-open]'))) { if (el.dataset.clientOpen) openClient(el.dataset.clientOpen); return; }
+      if ((el = t.closest('[data-client-edit]'))) { openModal('modal-client', { client: client(el.dataset.clientEdit) }); return; }
+      if ((el = t.closest('[data-client-del]'))) { askRemoveClient(el.dataset.clientDel); return; }
+      if ((el = t.closest('tr[data-client-id]')) && !t.closest('a, button')) { openClient(el.dataset.clientId); return; }
+
+      /* канбан */
+      if (t.closest('#btn-completed')) { AppState.ui.kanban.archive = !AppState.ui.kanban.archive; saveData(); renderKanban(); return; }
+      if (t.closest('#btn-completed-back')) { AppState.ui.kanban.archive = false; saveData(); renderKanban(); return; }
+      if ((el = t.closest('[data-deal-prev]'))) { const d = deal(el.dataset.dealPrev); if (d) { const p = STAGES[STAGES.indexOf(d.stage) - 1]; if (p) moveDeal(d.id, p); } return; }
+      if ((el = t.closest('[data-deal-next]'))) { const d = deal(el.dataset.dealNext); if (d) { const n = STAGES[STAGES.indexOf(d.stage) + 1]; if (n) moveDeal(d.id, n); } return; }
+      if ((el = t.closest('[data-deal-restore]'))) {
+        updateItem('deals', el.dataset.dealRestore, { archived: false, completedAt: null, stageChangedAt: Date.now(), paid: dealPaid(el.dataset.dealRestore) > 0 });
+        renderAll(); toast('Сделка возвращена на доску'); return;
+      }
+      if ((el = t.closest('[data-deal-del]'))) {
+        const d = deal(el.dataset.dealDel); if (!d) return;
+        confirmDialog('Удалить сделку?', '«' + d.title + '» · ' + money(d.amount), function () { deleteItem('deals', d.id, 'Сделка удалена'); });
+        return;
+      }
+      if ((el = t.closest('.deal-card')) && !t.closest('button')) { openDeal(el.dataset.dealId); return; }
+
+      /* drawer клиента */
+      if (t.closest('#client-add-deal')) { openModal('modal-deal', { clientId: UI.clientId }); return; }
+      if (t.closest('#client-add-task')) { openModal('modal-task', { clientId: UI.clientId }); return; }
+      if (t.closest('#client-add-pay')) { const c = client(UI.clientId); if (c) openModal('modal-operation', { type: 'income', account: 'business', clientId: c.id, sender: c.name }); return; }
+      if (t.closest('#client-edit-btn')) { openModal('modal-client', { client: client(UI.clientId) }); return; }
+      if (t.closest('#client-delete-btn')) { const id = UI.clientId; closeLayer($('#drawer-client')); askRemoveClient(id); return; }
+      if (t.closest('#client-notes-save')) {
+        const c = client(UI.clientId);
+        if (c) { updateItem('clients', c.id, { notes: $('#client-notes').value.trim() }); renderAll(); toast('Заметка сохранена'); }
+        return;
+      }
+      if ((el = t.closest('[data-client-deal]'))) { openDeal(el.dataset.clientDeal); return; }
+
+      /* drawer сделки */
+      if ((el = t.closest('#deal-client-link'))) { if (el.dataset.clientId) openClient(el.dataset.clientId); return; }
+      if ((el = t.closest('[data-deal-stage]'))) { moveDeal(UI.dealId, el.dataset.dealStage); return; }
+      if (t.closest('#deal-pay-btn')) {
+        const d = deal(UI.dealId); if (!d) return;
+        const rest = Math.max(0, num(d.amount) - dealPaid(d.id)) || num(d.amount);
+        openModal('modal-operation', { type: 'income', account: 'business', clientId: d.clientId, sender: d.clientId ? clientLabel(d.clientId) : 'Заказчик', amount: rest, note: d.title, dealId: d.id });
+        return;
+      }
+      if (t.closest('#deal-complete-btn')) { completeDeal(UI.dealId); return; }
+      if (t.closest('#deal-edit-btn')) { openModal('modal-deal', { deal: deal(UI.dealId) }); return; }
+      if (t.closest('#deal-delete-btn')) {
+        const d = deal(UI.dealId); if (!d) return;
+        confirmDialog('Удалить сделку?', '«' + d.title + '»', function () { closeLayer($('#drawer-deal')); deleteItem('deals', d.id, 'Сделка удалена'); });
+        return;
+      }
+
+      /* рассылки */
+      if ((el = t.closest('[data-out-edit]'))) { openModal('modal-outreach', { row: AppState.outreach.find((o) => o.id === el.dataset.outEdit) }); return; }
+      if ((el = t.closest('[data-out-del]'))) {
+        const o = AppState.outreach.find((x) => x.id === el.dataset.outDel); if (!o) return;
+        confirmDialog('Удалить запись?', '«' + o.business + '»', function () { deleteItem('outreach', o.id, 'Запись удалена'); });
+        return;
+      }
+      if ((el = t.closest('tr[data-outreach-id]')) && !t.closest('a, button')) { openModal('modal-outreach', { row: AppState.outreach.find((o) => o.id === el.dataset.outreachId) }); return; }
+      if (t.closest('#btn-outreach-csv')) { exportCSV(); return; }
+
+      /* аналитика */
+      if (t.closest('#btn-report-refresh')) { renderAnalytics(); toast('Отчёт пересобран'); return; }
+      if (t.closest('#btn-report-copy')) { copyText(UI.report); return; }
+      if (t.closest('#btn-report-download')) { download('fr-crm-report.txt', UI.report, 'text/plain;charset=utf-8'); toast('Отчёт .txt сохранён'); return; }
+
+      /* уведомления */
+      if (t.closest('#btn-notifs')) { renderNotifications(); openLayer('#drawer-notifs'); return; }
+      if (t.closest('#btn-notifs-read')) {
+        notifications().forEach((n) => { if (AppState.ui.notifsRead.indexOf(n.id) < 0) AppState.ui.notifsRead.push(n.id); });
+        saveData(); renderChrome(); renderNotifications(); toast('Все уведомления прочитаны'); return;
+      }
+
+      /* confirm */
+      if (t.closest('#confirm-ok')) { const cb = UI.confirm; UI.confirm = null; closeModal('#modal-confirm'); if (cb) cb(); return; }
+
+      /* результаты поиска */
+      if ((el = t.closest('[data-sr-kind]'))) { pickSearch(el.dataset.srKind, el.dataset.srId); return; }
+
+      /* клик вне домашнего поиска — скрыть выдачу */
+      if (!t.closest('.home-search')) { const hb = $('#home-search-results'); if (hb) hb.hidden = true; }
     });
   }
+  function stepCursor(dir) {
+    const T = AppState.ui.tasks, c = parseISO(T.cursor);
+    T.cursor = T.view === 'month' ? iso(new Date(c.getFullYear(), c.getMonth() + dir, 1)) : iso(shift(c, T.view === 'week' ? dir * 7 : dir));
+    saveData(); renderTasks();
+  }
+  function askRemoveClient(id) {
+    const c = client(id); if (!c) return;
+    confirmDialog('Удалить клиента «' + c.name + '»?', 'Сделки, задачи и платежи останутся, но потеряют привязку.', function () {
+      deleteItem('clients', id, 'Клиент удалён', function () {
+        ['deals', 'tasks', 'operations'].forEach((k) => AppState[k].forEach((x) => { if (x.clientId === id) x.clientId = null; }));
+      });
+      fillClientSelects();
+    });
+  }
+  function copyText(text) {
+    const fallback = function () {
+      const ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); toast('Отчёт скопирован'); } catch (e) { toast('Не удалось скопировать', { danger: true }); }
+      ta.remove();
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast('Отчёт скопирован')).catch(fallback);
+    else fallback();
+  }
 
-  /* ─── 25. INPUT / CHANGE / KEYBOARD ─── */
+  /* ═══ 29. INPUT / CHANGE / KEYBOARD ═══ */
   function initInputs() {
-    const dr = debounce(fn => fn(), 140);
-    document.addEventListener('input', e => {
-      const id = e.target.id;
-      if (id === 'home-search-input') renderSearchResults(e.target.value, $('#home-search-results'), false);
-      if (id === 'global-search-input') renderSearchResults(e.target.value, $('#global-search-results'), true);
-      if (id === 'fin-search') { State.fin.search = e.target.value; dr(renderFinance); }
-      if (id === 'tasks-search') { State.tasks.search = e.target.value; dr(renderTasks); }
-      if (id === 'clients-search') { State.clients.search = e.target.value; dr(renderClients); }
-      if (id === 'kanban-search') { State.kanban.search = e.target.value; dr(renderKanban); }
-      if (id === 'outreach-search') { State.outreach.search = e.target.value; dr(renderOutreach); }
+    const soft = debounce(function (fn) { fn(); }, 150);
+    document.addEventListener('input', function (e) {
+      const id = e.target.id, v = e.target.value;
+      if (id === 'home-search-input') { searchInto(v, $('#home-search-results'), false); return; }
+      if (id === 'global-search-input') { searchInto(v, $('#global-search-results'), true); return; }
+      if (id === 'fin-search') { AppState.ui.fin.query = v; soft(function () { saveData(); renderFinance(); }); return; }
+      if (id === 'tasks-search') { AppState.ui.tasks.query = v; soft(function () { saveData(); renderTasks(); }); return; }
+      if (id === 'clients-search') { AppState.ui.clients.query = v; soft(function () { saveData(); renderClients(); }); return; }
+      if (id === 'kanban-search') { AppState.ui.kanban.query = v; soft(function () { saveData(); renderKanban(); }); return; }
+      if (id === 'outreach-search') { AppState.ui.outreach.query = v; soft(function () { saveData(); renderOutreach(); }); return; }
     });
-    document.addEventListener('change', e => {
+    document.addEventListener('change', function (e) {
       const id = e.target.id;
-      if (id === 'theme-toggle') { applyTheme(e.target.checked ? 'dark' : 'light', false); return; }
-      if (id === 'tasks-priority') { State.tasks.priority = e.target.value; renderTasks(); }
-      if (id === 'ana-period') { State.analytics.period = e.target.value; renderAnalytics(); }
-      if (id === 'outreach-status-filter') { State.outreach.status = e.target.value; renderOutreach(); }
-      if (id === 'acc-target') syncAccountForm();
+      if (id === 'tasks-priority') { AppState.ui.tasks.priority = e.target.value; saveData(); renderTasks(); return; }
+      if (id === 'ana-period') { AppState.ui.analytics.period = e.target.value; saveData(); renderAnalytics(); return; }
+      if (id === 'outreach-status-filter') { AppState.ui.outreach.status = e.target.value; saveData(); renderOutreach(); return; }
+      if (id === 'acc-target') { syncAccountForm(); return; }
       if (id === 'op-client') {
-        const c = clientById(e.target.value);
-        const sender = $('#op-sender');
-        const type = $('#form-operation')?.elements.type.value;
-        if (c && sender && type === 'income' && (!sender.value.trim() || sender.value === 'Мой бизнес')) sender.value = c.name;
+        const c = client(e.target.value), sender = $('#op-sender'), form = $('#form-operation');
+        if (c && sender && form && form.elements.type.value === 'income' && (!sender.value.trim() || sender.value === 'Мой бизнес')) sender.value = c.name;
       }
     });
-    document.addEventListener('keydown', e => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openModal('modal-search'); return; }
+    document.addEventListener('keydown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'k') { e.preventDefault(); openModal('modal-search'); return; }
       if (e.key === 'Escape') {
-        const m = $('.modal.is-open'); if (m) { closeOverlay(m); return; }
-        const s = $('.sheet.is-open'); if (s) { closeOverlay(s); return; }
-        const d = $('.drawer.is-open'); if (d) { closeOverlay(d); return; }
-        hidePopover(); const r = $('#home-search-results'); if (r) r.hidden = true;
+        const m = $('.modal.is-open'); if (m) { closeLayer(m); return; }
+        const s = $('.sheet.is-open'); if (s) { closeLayer(s); return; }
+        const d = $('.drawer.is-open'); if (d) { closeLayer(d); return; }
+        hideMenu();
+        const hb = $('#home-search-results'); if (hb) hb.hidden = true;
       }
     });
-    document.addEventListener('click', e => { if (!e.target.closest('.home-search')) { const r = $('#home-search-results'); if (r) r.hidden = true; } });
   }
 
-  /* ─── 26. INIT ─── */
+  /* ═══ 30. СТАРТ ═══ */
   function init() {
-    State.data = getData();
-    State.currentFunnelId = State.data.ui.currentFunnelId || State.data.funnels[0]?.id || null;
-    if (State.currentFunnelId && !State.data.funnels.some(f => f.id === State.currentFunnelId)) State.currentFunnelId = State.data.funnels[0]?.id || null;
-
-    safe(initTheme, 'theme');
-    safe(initForms, 'forms');
-    safe(initClicks, 'clicks');
-    safe(initInputs, 'inputs');
-    safe(initSettings, 'settings');
-    safe(initDragAndDrop, 'dnd');
-    safe(initFinanceSwipe, 'swipe');
-    safe(initAccountsCarousel, 'carousel');
-    safe(() => populateClientSelects(), 'client-selects');
-    safe(renderGlobal, 'global');
-    const hash = location.hash.slice(1);
-    safe(() => navigate(SCREENS.includes(hash) ? hash : 'home'), 'navigate');
-
-    setInterval(() => {
-      const fresh = getData();
-      State.data = fresh;
-      if (!fresh.funnels.some(f => f.id === State.currentFunnelId)) State.currentFunnelId = fresh.funnels[0]?.id || null;
-      renderGlobal();
-      if (State.currentScreen === 'home' && fresh.funnels.length) renderHome();
+    loadData();
+    applyTheme(AppState.ui.theme, true);
+    guard(initForms, 'forms');
+    guard(initClicks, 'clicks');
+    guard(initInputs, 'inputs');
+    guard(initSettings, 'settings');
+    guard(initDnD, 'dnd');
+    guard(initCarousel, 'carousel');
+    guard(initFinanceSwipe, 'swipe');
+    guard(fillClientSelects, 'selects');
+    const hash = String(location.hash || '').replace('#', '');
+    const start = SCREENS.indexOf(hash) >= 0 ? hash : (AppState.funnels.length ? AppState.currentScreen : 'home');
+    guard(function () { navigate(start); }, 'navigate');
+    // живое обновление «сейчас» и бейджей
+    setInterval(function () {
+      guard(renderChrome, 'chrome-tick');
+      if (AppState.currentScreen === 'home' && AppState.funnels.length) guard(renderHome, 'home-tick');
     }, 60000);
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
 })();
